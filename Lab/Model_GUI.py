@@ -2,10 +2,13 @@
 
 import pygame
 import Model_ENGINE
+import Statistics_OUTPUT
+start_seed = 42
 
 ############# CHANGE THIS ONLY #############
-SIM_NUM = 100 # Number of simulations you want to do !!!! Change this to a bigger number for better real statistics.
-AI_TYPE = 5.1   # The type (complexity) of the AI that knows how to play the game. Can be (None (random moves), 0, 1, 2, 3).
+SIM_NUM = 5 # Number of simulations you want to do !!!! Change this to a bigger number for better statistics.
+SIM_TYPE = "reproducible" # ("reproducible") each batch of the simulated games are reproducible, ("academic") all of your simulations have the same world seed, ("None") pure randomness
+AI_TYPE = "all" # The type (complexity) of the AI that knows how to play the game. Can be (None (random moves), 0, 1, 2, 3, 4, 4.1, 5, 5.1).
 AI_MOVE_SPEED = 0 # How slow you want the AI to perform the moves (in miliseconds). Put 0 for simulations and 250 for normal speed game
 ############################################
 ########################################################################################
@@ -24,11 +27,11 @@ def draw_heatmap_panel(game, left=0, top=0):
     vmin = min(heatmap.values())
     next_move = [key for key, value in heatmap.items() if value == max(heatmap.values())]
 
-    # Simple Viridis-like gradient
+    #Viridis-like gradient
     def viridis_color(t):
-        # Clamp 0–1
+        #Clamp 0–1
         t = max(0.0, min(1.0, t))
-        # Approximate Viridis RGB (0–255)
+        #Approximate Viridis RGB (0–255)
         if t < 0.25:
             # dark purple → blue
             r = int(68 + (59 - 68) * (t / 0.25))
@@ -59,17 +62,16 @@ def draw_heatmap_panel(game, left=0, top=0):
         y = i // 10
         rect = pygame.Rect(x * cell_w, y * cell_w, cell_w, cell_w)
         pygame.draw.rect(surface, grid_color, rect, width=2)
-
         if i not in heatmap:
             continue
 
-        # Color selection
+        #Color selection
         if i in next_move:
-            color = (0, 255, 0)  # bright green for next moves
+            # bright green for next moves
+            color = (0, 255, 0)
         else:
             t = (heatmap[i] - vmin) / (vmax - vmin) if vmax > vmin else 0.0
             color = viridis_color(t)
-
         inner = rect.inflate(-8, -8)
         pygame.draw.rect(surface, color, inner)
 
@@ -88,22 +90,11 @@ lr_margin = sq_size
 ud_margin = sq_size
 edge_margin = sq_size/4
 
-# Base size for one grid above, one grid below
+#Base size for one grid above, one grid below
 base_width  = sq_size * 10 + lr_margin/2
 base_height = sq_size * 20 + ud_margin
 
-# Side heatmap included:
-if AI_TYPE in {3, 4, 4.1, 5, 5.1}:
-    width  = base_width  + sq_size*11  # add room for a 10x10 heatmap + margin
-    height = base_height
-else:
-    width  = base_width
-    height = base_height
-
-SCREEN = pygame.display.set_mode((width, height))
-
-
-#game colors
+#Game colors
 background = (40,60,60)
 grid_color = (255,255,255)
 ship_color = (255,165,0)
@@ -144,114 +135,118 @@ def draw_ships(player, left = 0, top = 0):
         rect = pygame.Rect(x , y, width, height)
         pygame.draw.rect(SCREEN, ship_color, rect, border_radius = 20)
 
-#Set game window
-SCREEN = pygame.display.set_mode((width, height))
-game = Model_ENGINE.Game()
+#Seeding of the game (initialization)
+if SIM_TYPE == "academic":
+    game = Model_ENGINE.Game(start_seed)
+elif SIM_TYPE == "reproducible":
+    game = Model_ENGINE.Game(start_seed)
+    start_seed += 1
+else:
+    game = Model_ENGINE.Game()
+
+#Simulation initialization and AI types
 animating = True
-pausing = False
+simulation_batch = {}
+if AI_TYPE == "all":
+    ai_types = [None, 0, 1, 2, 3, 4, 4.1, 5, 5.1]
+else:
+    ai_types = [AI_TYPE]
 
-#Simulation count and initialization
-num_simulation = SIM_NUM 
-sim_output = []
-iter_num = 0
+#Run the simulations with all specified AIs and specified seeding parameters
+for AI_TYPE in ai_types:
+    print("-------------- Simulating AI type {} --------------".format(AI_TYPE))
+    #Per agent reset
+    sim_output = []
+    iter_num = 0
+    current_seed = start_seed
+    pausing = False
 
-#Main game loop
-while animating:
-    #Check for different play actions (button pushes and mouse clicks)
-    for event in pygame.event.get():
-        if event.type == pygame.QUIT:
-            animating = False
-        
-        #Checks the mouse click location and does a move for a specific player whose tables grid cell was clicked
-        if event.type == pygame.MOUSEBUTTONDOWN:
-            x,y = pygame.mouse.get_pos()
-            #For AI search grid
-            if  x < sq_size*10 + edge_margin and y < sq_size*10 + edge_margin:
-                row = (y-edge_margin)//sq_size
-                column = (x-edge_margin)//sq_size
-                index = row*10 + column
-                if game.player2.search[int(index)] == "U":
-                    game.make_move(int(index))
+    #Side heatmap included:
+    if AI_TYPE in {3, 4, 4.1, 5, 5.1}:
+        width  = base_width  + sq_size*11  # add room for a 10x10 heatmap + margin
+        height = base_height
+    else:
+        width  = base_width
+        height = base_height
+    #Set game window
+    SCREEN = pygame.display.set_mode((width, height))
+    SCREEN = pygame.display.set_mode((width, height))
 
-        #ESC button exits, SPACE pauses
-        elif event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_ESCAPE:
+    #(Re)create a game for this agent
+    if SIM_TYPE in ("academic", "reproducible"):
+        game = Model_ENGINE.Game(current_seed)
+        if SIM_TYPE == "reproducible":
+            current_seed += 1
+    else:
+        game = Model_ENGINE.Game()
+
+    #Main game loop
+    while animating:
+        #Check for different play actions (button pushes and mouse clicks)
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
                 animating = False
-        
-            elif event.key == pygame.K_SPACE:
-                    pausing = not pausing
+            #ESC button exits, SPACE pauses
+            elif event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_ESCAPE:
+                    animating = False
+            
+                elif event.key == pygame.K_SPACE:
+                        pausing = not pausing
 
+        if not pausing:
+            pygame.time.wait(AI_MOVE_SPEED)
+            SCREEN.fill(background)
 
-    if not pausing:
-        pygame.time.wait(AI_MOVE_SPEED)
-        SCREEN.fill(background)
+            #AI moves
+            if AI_TYPE == None:
+                game.random_AI()
+            else:
+                game.basic_constrainted_AI(AI_TYPE) 
 
-        #AI moves
-        if AI_TYPE == None:
-            game.random_AI()
-        else:
-            game.basic_constrainted_AI(AI_TYPE) 
+            #Move counter
+            AI_move_count_surface = font_game.render("MOVE COUNT = {}".format(game.move_count), True, (255, 255, 255))
 
-        #Move counter
-        AI_move_count_surface = font_game.render("MOVE COUNT = {}".format(game.move_count), True, (255, 255, 255))
+            #Placing boards
+            draw_grid(game.player1, left = edge_margin, top = (10*sq_size + ud_margin - edge_margin))
 
-        #Placing boards
-        draw_grid(game.player1, left = edge_margin, top = (10*sq_size + ud_margin - edge_margin))
+            #Guessing boards
+            draw_grid(game.player2, left = edge_margin, top = edge_margin, search = True)
 
-        #Guessing boards
-        draw_grid(game.player2, left = edge_margin, top = edge_margin, search = True)
+            #Visualize the ships
+            draw_ships(game.player1, left = edge_margin, top = (10*sq_size + ud_margin - edge_margin))
 
-        #Visualize the ships
-        draw_ships(game.player1, left = edge_margin, top = (10*sq_size + ud_margin - edge_margin))
+            #If AI_TYPE needs heatmap, show live heatmap to the right
+            if AI_TYPE in {3, 4, 4.1, 5, 5.1}:
+                title = font_game.render("SHIP PROBABILITY HEATMAP", True, (255, 255, 255))
+                hm_left = int(edge_margin + sq_size*10 + lr_margin/2)  # right of the AI grid
+                hm_top  = int(edge_margin)
+                SCREEN.blit(title, (hm_left + 1.8*sq_size, hm_top + 10*sq_size))
+                draw_heatmap_panel(game, left=hm_left, top=hm_top)
 
-        # If AI_TYPE=3, show live heatmap to the right
-        if AI_TYPE in {3, 4, 4.1, 5, 5.1}:
-            title = font_game.render("SHIP PROBABILITY HEATMAP", True, (255, 255, 255))
-            hm_left = int(edge_margin + sq_size*10 + lr_margin/2)  # right of the AI grid
-            hm_top  = int(edge_margin)
-            SCREEN.blit(title, (hm_left + 1.8*sq_size, hm_top + 10*sq_size))
-            draw_heatmap_panel(game, left=hm_left, top=hm_top)
+            SCREEN.blit(AI_move_count_surface, (sq_size*3+edge_margin, sq_size*10+edge_margin/1.4))
 
-        SCREEN.blit(AI_move_count_surface, (sq_size*3+edge_margin, sq_size*10+edge_margin/1.4))
+            #Check game over status
+            if game.over == True:
+                sim_output.append(game.move_count)
+                iter_num += 1
+                print("Simulation {} ended with move count {}".format(iter_num, game.move_count))
+                if SIM_TYPE == "academic":
+                    game = Model_ENGINE.Game(current_seed)
+                elif SIM_TYPE == "reproducible":
+                    game = Model_ENGINE.Game(current_seed)
+                    current_seed += 1
+                else:
+                    game = Model_ENGINE.Game()
 
-        #Check game over status 
-        if game.over == True:
-            sim_output.append(game.move_count)
-            iter_num += 1
-            print("Simulation {} ended with move count {}".format(iter_num, game.move_count))
-            game = Model_ENGINE.Game()
+            pygame.display.flip()
 
-        pygame.display.flip()
-    if iter_num >= num_simulation:
-        animating = False
+        #Stop or change AI type
+        if iter_num >= SIM_NUM and len(ai_types) > 0:
+            simulation_batch["Type {} AI data".format(AI_TYPE)] = sim_output
+            break
 
+print(simulation_batch)
 
-
-import statistics as stat
-import scipy.stats as stats
-import matplotlib.pyplot as plt
-from collections import Counter
-
-print(sim_output)
-print("Mean number of moves in the simulated games is {}".format(stat.mean(sim_output)))
-print("Median of moves in the simulated games is {}".format(stat.median(sim_output)))
-print("Standard deviation of moves in the simulated games is {}".format(stat.stdev(sim_output)))
-print("Variance of moves in the simulated games is {}".format(stat.stdev(sim_output)**2))
-print("Min and Max number of moves in the simulated games is {} and {}".format(min(sim_output), max(sim_output)))
-print("Total range of moves in the simulated games is {}".format(max(sim_output)-(min(sim_output))))
-print("95% CI is {}".format(stats.t.interval(0.95, len(sim_output)-1, loc = stat.mean(sim_output), scale = stats.sem(sim_output))))
-
-freq = Counter(sim_output)
-# Sort by move count
-counts = sorted(freq.items())
-x = [item[0] for item in counts]  # move counts
-y = [item[1] for item in counts]  # frequencies
-
-plt.figure(figsize=(10, 5))
-plt.bar(x, y, color='skyblue', edgecolor='black')
-plt.xlabel("Move Count")
-plt.ylabel("Number of Simulations")
-plt.grid(axis='y', linestyle='--', alpha=0.7)
-plt.xticks(rotation=45)
-plt.tight_layout()
-plt.show()
+path1, path2 = Statistics_OUTPUT.create_report_folders()
+Statistics_OUTPUT.write_ai_stats_to_pdf(simulation_batch, output_dir=path1)

@@ -1,6 +1,8 @@
 ###THERE NOT A SINGLE LINE OF CODE WRITTEN BY CHAT-GPT OR ANY OTHER AI MODEL###
 
 import random
+import numpy as np
+
 types_of_ships = [5 ,4 ,3 ,3 ,2] #Can not be of size 1
 
 #Used for creating the ships
@@ -73,7 +75,9 @@ class Player:
 #Has main moving logic and all AI agent methods in it
 #There is no turn changing in the simulation script (you can find it in the main game)
 class Game:
-    def __init__(self):
+    def __init__(self, SEED = None):
+        random.seed(SEED)
+        np.random.seed(SEED)
         self.player1 = Player() #User (only placed ships no search grid for simulation scripts)
         self.player2 = Player() #AI
         self.over = False
@@ -227,18 +231,14 @@ class Game:
                     dom.append(v_cells)
         return domains
 
-
-
     def all_valid_placements(self, domains, enforce_no_touch=True, max_solutions=None):  
-        # --- helpers ---
+        #--- Helpers ---
         def n4(cell):
             res = []
-            # left/right with row check to avoid wrap
             if cell % 10 != 0:
                 res.append(cell - 1)
             if cell % 10 != 9:
                 res.append(cell + 1)
-            # up/down
             if cell - 10 >= 0:
                 res.append(cell - 10)
             if cell + 10 < 100:
@@ -246,42 +246,40 @@ class Game:
             return res
 
         def touch_set(cells):
-            # 4-neighbors of a set of cells
             t = set()
             for i in cells:
                 for j in n4(i):
                     t.add(j)
             return t
 
-        # hits must be covered exactly once (no-overlap implies "once")
+        #Hits must be covered exactly once
         search = self.player2.search
         hits = set(i for i, c in enumerate(search) if c == "H")
 
-        # order variables by MRV (smallest domain first)
+        #Order variables by MRV (smallest domain first)
         var_order = sorted(domains.keys(), key=lambda k: len(domains[k]))
 
-        # for speed, pre-convert each placement to set (we will still return lists in the final solutions)
+        #For speed, pre-convert each placement to set
         domain_sets = {k: [set(p) for p in domains[k]] for k in var_order}
-
         solutions = []
 
-        # quick forward feasibility: check each hit is present in at least one placement across all ships
+        #Quick forward feasibility: check each hit is present in at least one placement across all ships
         for h in hits:
             can_cover = any(h in p for k in var_order for p in domain_sets[k])
             if not can_cover:
-                return []  # impossible immediately
+                return []  #Impossible immediately
 
+        #Check if hit h can still be covered by some remaining ship (from idx onward)
         def still_coverable(h, idx, occupied, n4occ):
-            """Check if hit h can still be covered by some remaining ship (from idx onward)."""
             for vi in range(idx, len(var_order)):
                 key = var_order[vi]
                 for p in domain_sets[key]:
                     if h in p and not (p & occupied) and (not enforce_no_touch or not (p & n4occ)):
                         return True
             return False
-
+        
+        #Basic forward checking: ensure every remaining ship still has at least one placement
         def future_has_any_option(idx, occupied, n4occ):
-            """Basic forward checking: ensure every remaining ship still has at least one placement."""
             for vi in range(idx, len(var_order)):
                 key = var_order[vi]
                 ok = False
@@ -294,57 +292,54 @@ class Game:
             return True
 
         def backtrack(idx, occupied, n4occ):
-            # stop if we found enough
+            #Stop if we found enough
             if max_solutions is not None and len(solutions) >= max_solutions:
                 return
 
-            # all ships assigned → check hits covered
+            #All ships assigned -> check hits covered
             if idx == len(var_order):
                 if hits.issubset(occupied):
                     sol = sorted(list(occupied))
                     solutions.append(sol)
                 return
-
             key = var_order[idx]
 
-            # simple value ordering: try placements that cover more uncovered hits first
+            #Simple value ordering: try placements that cover more uncovered hits first
             uncovered_hits = hits - occupied
             candidates = domain_sets[key]
 
-            # re-order candidates (not required, but helps)
+            #Re-order candidates
             scored = []
             for p in candidates:
-                if (p & occupied):  # overlap -> skip later anyway
+                if (p & occupied):  #Overlap -> skip later anyway
                     score = -1
                 else:
                     cover = len(p & uncovered_hits)
                     score = cover
                 scored.append((score, p))
-            scored.sort(reverse=True, key=lambda x: x[0])  # high score first
+            scored.sort(reverse=True, key=lambda x: x[0])  #High score first
 
             for _, p in scored:
-                # overlap check
+                #Overlap check
                 if p & occupied:
                     continue
-
-                # no-touch with already placed ships
+                #No-touch with already placed ships
                 if enforce_no_touch and (p & n4occ):
                     continue
 
                 new_occupied = occupied | p
                 new_n4 = n4occ | touch_set(p) if enforce_no_touch else n4occ
 
-                # fast hit feasibility: every remaining hit must remain coverable
+                #Fast hit feasibility: every remaining hit must remain coverable
                 for h in hits:
                     if h in new_occupied:
                         continue
                     if not still_coverable(h, idx + 1, new_occupied, new_n4):
                         break
                 else:
-                    # forward check: each remaining ship must have at least one valid placement
+                    #Forward check: each remaining ship must have at least one valid placement
                     if not future_has_any_option(idx + 1, new_occupied, new_n4):
                         continue
-
                     backtrack(idx + 1, new_occupied, new_n4)
 
         backtrack(0, set(), set())
@@ -380,7 +375,6 @@ class Game:
             return random.choice(candidates) if candidates else None
 
         self.current_heatmap = inference
-        print(max(self.current_heatmap, key = self.current_heatmap.get))
         return max(self.current_heatmap, key = self.current_heatmap.get)
 
 #########################################################################################################################################################
