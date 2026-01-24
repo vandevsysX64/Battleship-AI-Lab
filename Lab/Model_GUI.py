@@ -1,252 +1,449 @@
-###THERE NOT A SINGLE LINE OF CODE WRITTEN BY CHAT-GPT OR ANY OTHER AI MODEL###
-
 import pygame
 import Model_ENGINE
 import Statistics_OUTPUT
-start_seed = 42
+from dataclasses import dataclass
+from typing import Any, Optional, Callable
 
 ############# CHANGE THIS ONLY #############
-SIM_NUM = 5 # Number of simulations you want to do !!!! Change this to a bigger number for better statistics.
-SIM_TYPE = "reproducible" # ("reproducible") each batch of the simulated games are reproducible, ("academic") all of your simulations have the same world seed, ("None") pure randomness
-AI_TYPE = "all" # The type (complexity) of the AI that knows how to play the game. Can be (None (random moves), 0, 1, 2, 3, 4, 4.1, 5, 5.1).
-AI_MOVE_SPEED = 0 # How slow you want the AI to perform the moves (in miliseconds). Put 0 for simulations and 250 for normal speed game
-############################################
+SIM_NUM = 1000 #Number of simulations you want to do !!!! Change this to a bigger number for better statistics.
+SIM_TYPE = "reproducible" #("reproducible") each batch of the simulated games are reproducible, ("academic") all of your simulations have the same world seed, ("None") pure randomness
+AI_TYPE = "all" #The type (complexity) of the AI that knows how to play the game. Can be (None (random moves), 0, 1, 2, 3, 4, 4.1, 5, 5.1, 6 or "all" to simulate all of them).
+AI_MOVE_SPEED = 0 #How slow you want the AI to perform the moves (in miliseconds). Put 0 for simulations and 250 for normal speed game
+STAT_REPORT = True #If True will generate a statistical report based on the AI type performance
+COMPET_SELFPLAY = False #If True two specified AI types will battle each other "SIM_NUM" number of times
+AI_TYPE_1 = 3
+AI_TYPE_2 = 5.1
+START_SEED = 42
 ########################################################################################
-####################### HELPER FUNCTIONS ###############################################
-def draw_heatmap_panel(game, left=0, top=0):
-    cell_w = sq_size
-    surface = pygame.Surface((cell_w * 10, cell_w * 10))
-    surface.fill(background)
- 
-    heatmap = game.current_heatmap or {}
-    if not heatmap:
-        SCREEN.blit(surface, (left, top))
-        return
-
-    vmax = max(heatmap.values())
-    vmin = min(heatmap.values())
-    next_move = [key for key, value in heatmap.items() if value == max(heatmap.values())]
-
-    #Viridis-like gradient
-    def viridis_color(t):
-        #Clamp 0–1
-        t = max(0.0, min(1.0, t))
-        #Approximate Viridis RGB (0–255)
-        if t < 0.25:
-            # dark purple → blue
-            r = int(68 + (59 - 68) * (t / 0.25))
-            g = int(1 + (82 - 1) * (t / 0.25))
-            b = int(84 + (139 - 84) * (t / 0.25))
-        elif t < 0.5:
-            # blue → cyan
-            t2 = (t - 0.25) / 0.25
-            r = int(59 + (33 - 59) * t2)
-            g = int(82 + (145 - 82) * t2)
-            b = int(139 + (140 - 139) * t2)
-        elif t < 0.75:
-            # cyan → green
-            t2 = (t - 0.5) / 0.25
-            r = int(33 + (94 - 33) * t2)
-            g = int(145 + (201 - 145) * t2)
-            b = int(140 + (98 - 140) * t2)
-        else:
-            # green → yellow
-            t2 = (t - 0.75) / 0.25
-            r = int(94 + (253 - 94) * t2)
-            g = int(201 + (231 - 201) * t2)
-            b = int(98 + (36 - 98) * t2)
-        return (r, g, b)
-
-    for i in range(100):
-        x = i % 10
-        y = i // 10
-        rect = pygame.Rect(x * cell_w, y * cell_w, cell_w, cell_w)
-        pygame.draw.rect(surface, grid_color, rect, width=2)
-        if i not in heatmap:
-            continue
-
-        #Color selection
-        if i in next_move:
-            # bright green for next moves
-            color = (0, 255, 0)
-        else:
-            t = (heatmap[i] - vmin) / (vmax - vmin) if vmax > vmin else 0.0
-            color = viridis_color(t)
-        inner = rect.inflate(-8, -8)
-        pygame.draw.rect(surface, color, inner)
-
-    SCREEN.blit(surface, (left, top))
-
 ########################################################################################
 
-#Initialize the game
-pygame.init()
-pygame.display.set_caption("Battleship Model Simulations")
 
-#Game window and square sizes and margins (indentations)
-# Existing sizes
-sq_size = 40
-lr_margin = sq_size
-ud_margin = sq_size
-edge_margin = sq_size/4
+@dataclass(frozen=True)
+class GameConfig:
+    sim_num: int = SIM_NUM
+    sim_type: Optional[str] = SIM_TYPE
+    ai_type: Any = AI_TYPE
+    ai_move_speed: int = AI_MOVE_SPEED
+    stat_report: bool = STAT_REPORT
+    compet_selfplay: bool = COMPET_SELFPLAY
+    ai_type_1: Any = AI_TYPE_1
+    ai_type_2: Any = AI_TYPE_2
+    start_seed: int = START_SEED
+    report_base_dir: str = "reports"
+    on_log: Optional[Callable[[str], None]] = None
+    on_header: Optional[Callable[[Optional[str], Optional[str], Optional[str]], None]] = None
+    on_done: Optional[Callable[[], None]] = None
+    on_error: Optional[Callable[[], None]] = None
 
-#Base size for one grid above, one grid below
-base_width  = sq_size * 10 + lr_margin/2
-base_height = sq_size * 20 + ud_margin
 
-#Game colors
-background = (40,60,60)
-grid_color = (255,255,255)
-ship_color = (255,165,0)
-blue = (50,150,200)
-red = (250,100,50)
-search_colors = {"U":background, "M":blue, "H":ship_color, "S":red} #Unknown, Miss, Hit, Sunk
 
-font_game = pygame.font.SysFont('Arial', 22)
-font_game.set_bold(True)
+class GameGUI:
+    def __init__(self, config: GameConfig):
+        self.config = config
 
-#Creates the grid to play on (can be purely visual for placement, or with circles for hunting)
-def draw_grid(player, left = 0, top = 0, search = False):
-    for i in range(100):
-        x = left + i % 10 * sq_size
-        y = top + i // 10 * sq_size
-        square = pygame.Rect(x , y, sq_size, sq_size)
-        pygame.draw.rect(SCREEN, grid_color, square, width = 2)
-        if search:
-            x += sq_size//2
-            y += sq_size//2
-            pygame.draw.circle(SCREEN, search_colors[player.search[i]], (x,y), sq_size/3)
+        #Initialize pygame once per GUI instance
+        pygame.init()
+        pygame.display.set_caption("Battleship Model Simulations")
 
-#Puts the ships created in the engine script on the grid (for visuals)
-def draw_ships(player, left = 0, top = 0):
-    for ship in player.ships:
-        #takes the staring coordinates of the created ship
-        x = left + ship.column * sq_size + edge_margin
-        y = top + ship.row * sq_size + edge_margin
+        #Game window and square sizes and margins (indentations)
+        self.sq_size = 40
+        self.lr_margin = self.sq_size
+        self.ud_margin = self.sq_size
+        self.edge_margin = self.sq_size / 4
 
-        #If orientation is horizontal it makes the ship rectangle longer in the horizontal direction by ship.size. In other case it does the same in vertical scale
-        if ship.orientation == "h":
-            width = ship.size * sq_size - 2*edge_margin
-            height = sq_size - 2*edge_margin
-        else:
-            width = sq_size - 2*edge_margin
-            height = ship.size * sq_size - 2*edge_margin
+        #Game colors
+        self.background = (40, 60, 60)
+        self.grid_color = (255, 255, 255)
+        self.ship_color = (255, 165, 0)
+        blue = (50, 150, 200)
+        red = (250, 100, 50)
+        self.search_colors = {"U": self.background, "M": blue, "H": self.ship_color, "S": red}  # Unknown, Miss, Hit, Sunk
 
-        rect = pygame.Rect(x , y, width, height)
-        pygame.draw.rect(SCREEN, ship_color, rect, border_radius = 20)
+        self.font_game = pygame.font.SysFont('Arial', 22)
+        self.font_game.set_bold(True)
 
-#Seeding of the game (initialization)
-if SIM_TYPE == "academic":
-    game = Model_ENGINE.Game(start_seed)
-elif SIM_TYPE == "reproducible":
-    game = Model_ENGINE.Game(start_seed)
-    start_seed += 1
-else:
-    game = Model_ENGINE.Game()
+        # Internal mutable state (no globals)
+        self.start_seed = config.start_seed
+        self.SCREEN = None
 
-#Simulation initialization and AI types
-animating = True
-simulation_batch = {}
-if AI_TYPE == "all":
-    ai_types = [None, 0, 1, 2, 3, 4, 4.1, 5, 5.1]
-else:
-    ai_types = [AI_TYPE]
+    ####################### HELPER METHODS ###############################################
+    #Creates a visual heatmap for AI types that support it
+    def draw_heatmap_panel(self, game, left=0, top=0, player=None):
+        cell_w = self.sq_size
+        surface = pygame.Surface((cell_w * 10, cell_w * 10))
+        surface.fill(self.background)
 
-#Run the simulations with all specified AIs and specified seeding parameters
-for AI_TYPE in ai_types:
-    print("-------------- Simulating AI type {} --------------".format(AI_TYPE))
-    #Per agent reset
-    sim_output = []
-    iter_num = 0
-    current_seed = start_seed
-    pausing = False
+        heatmap = (player.current_heatmap if player else game.player2.current_heatmap)
+        if not heatmap:
+            self.SCREEN.blit(surface, (left, top))
+            return
 
-    #Side heatmap included:
-    if AI_TYPE in {3, 4, 4.1, 5, 5.1}:
-        width  = base_width  + sq_size*11  # add room for a 10x10 heatmap + margin
-        height = base_height
-    else:
-        width  = base_width
-        height = base_height
-    #Set game window
-    SCREEN = pygame.display.set_mode((width, height))
-    SCREEN = pygame.display.set_mode((width, height))
+        flat_values = [val for row in heatmap for val in row]
+        valid_values = [v for v in flat_values if v != -float('inf') and v != 0]
 
-    #(Re)create a game for this agent
-    if SIM_TYPE in ("academic", "reproducible"):
-        game = Model_ENGINE.Game(current_seed)
-        if SIM_TYPE == "reproducible":
-            current_seed += 1
-    else:
-        game = Model_ENGINE.Game()
+        if not valid_values:
+            self.SCREEN.blit(surface, (left, top))
+            return
 
-    #Main game loop
-    while animating:
-        #Check for different play actions (button pushes and mouse clicks)
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                animating = False
-            #ESC button exits, SPACE pauses
-            elif event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_ESCAPE:
-                    animating = False
-            
-                elif event.key == pygame.K_SPACE:
-                        pausing = not pausing
+        vmin = min(valid_values)
+        vmax = max(valid_values)
 
-        if not pausing:
-            pygame.time.wait(AI_MOVE_SPEED)
-            SCREEN.fill(background)
+        real_max = max(valid_values)
+        next_move = [(r, c) for r in range(10) for c in range(10)
+                     if heatmap[r][c] == real_max and heatmap[r][c] != -float('inf')]
 
-            #AI moves
-            if AI_TYPE == None:
-                game.random_AI()
+        def viridis_color(t):
+            t = max(0.0, min(1.0, t))
+            if t < 0.25:
+                r = int(68 + (59 - 68) * (t / 0.25))
+                g = int(1 + (82 - 1) * (t / 0.25))
+                b = int(84 + (139 - 84) * (t / 0.25))
+            elif t < 0.5:
+                t2 = (t - 0.25) / 0.25
+                r = int(59 + (33 - 59) * t2)
+                g = int(82 + (145 - 82) * t2)
+                b = int(139 + (140 - 139) * t2)
+            elif t < 0.75:
+                t2 = (t - 0.5) / 0.25
+                r = int(33 + (94 - 33) * t2)
+                g = int(145 + (201 - 145) * t2)
+                b = int(140 + (98 - 140) * t2)
             else:
-                game.basic_constrainted_AI(AI_TYPE) 
+                t2 = (t - 0.75) / 0.25
+                r = int(94 + (253 - 94) * t2)
+                g = int(201 + (231 - 201) * t2)
+                b = int(98 + (36 - 98) * t2)
+            return (r, g, b)
 
-            #Move counter
-            AI_move_count_surface = font_game.render("MOVE COUNT = {}".format(game.move_count), True, (255, 255, 255))
+        for r in range(10):
+            for c in range(10):
+                rect = pygame.Rect(c * cell_w, r * cell_w, cell_w, cell_w)
+                pygame.draw.rect(surface, self.grid_color, rect, width=2)
 
-            #Placing boards
-            draw_grid(game.player1, left = edge_margin, top = (10*sq_size + ud_margin - edge_margin))
+                val = heatmap[r][c]
 
-            #Guessing boards
-            draw_grid(game.player2, left = edge_margin, top = edge_margin, search = True)
+                if val == 0 or val == -float('inf'):
+                    continue
 
-            #Visualize the ships
-            draw_ships(game.player1, left = edge_margin, top = (10*sq_size + ud_margin - edge_margin))
-
-            #If AI_TYPE needs heatmap, show live heatmap to the right
-            if AI_TYPE in {3, 4, 4.1, 5, 5.1}:
-                title = font_game.render("SHIP PROBABILITY HEATMAP", True, (255, 255, 255))
-                hm_left = int(edge_margin + sq_size*10 + lr_margin/2)  # right of the AI grid
-                hm_top  = int(edge_margin)
-                SCREEN.blit(title, (hm_left + 1.8*sq_size, hm_top + 10*sq_size))
-                draw_heatmap_panel(game, left=hm_left, top=hm_top)
-
-            SCREEN.blit(AI_move_count_surface, (sq_size*3+edge_margin, sq_size*10+edge_margin/1.4))
-
-            #Check game over status
-            if game.over == True:
-                sim_output.append(game.move_count)
-                iter_num += 1
-                print("Simulation {} ended with move count {}".format(iter_num, game.move_count))
-                if SIM_TYPE == "academic":
-                    game = Model_ENGINE.Game(current_seed)
-                elif SIM_TYPE == "reproducible":
-                    game = Model_ENGINE.Game(current_seed)
-                    current_seed += 1
+                if (r, c) in next_move:
+                    color = (0, 255, 0)
                 else:
-                    game = Model_ENGINE.Game()
+                    if vmax > vmin:
+                        t = (val - vmin) / (vmax - vmin)
+                    else:
+                        t = 0.5
+                    color = viridis_color(t)
 
-            pygame.display.flip()
+                inner = rect.inflate(-8, -8)
+                pygame.draw.rect(surface, color, inner)
 
-        #Stop or change AI type
-        if iter_num >= SIM_NUM and len(ai_types) > 0:
-            simulation_batch["Type {} AI data".format(AI_TYPE)] = sim_output
-            break
+        self.SCREEN.blit(surface, (left, top))
 
-print(simulation_batch)
+    #Creates the grid to play on (can be purely visual for placement, or with circles for hunting)
+    def draw_grid(self, player, left=0, top=0, search=False):
+        for r in range(10):
+            for c in range(10):
+                x = left + c * self.sq_size
+                y = top + r * self.sq_size
+                square = pygame.Rect(x, y, self.sq_size, self.sq_size)
+                pygame.draw.rect(self.SCREEN, self.grid_color, square, width=2)
 
-path1, path2 = Statistics_OUTPUT.create_report_folders()
-Statistics_OUTPUT.write_ai_stats_to_pdf(simulation_batch, output_dir=path1)
+                if search:
+                    x += self.sq_size // 2
+                    y += self.sq_size // 2
+                    pygame.draw.circle(self.SCREEN, self.search_colors[player.search[r][c]], (x, y), self.sq_size / 3)
+
+    #Puts the ships created in the engine script on the grid (for visuals)
+    def draw_ships(self, player, left=0, top=0):
+        for ship in player.ships:
+            # takes the staring coordinates of the created ship
+            x = left + ship.column * self.sq_size + self.edge_margin
+            y = top + ship.row * self.sq_size + self.edge_margin
+
+            #If orientation is horizontal it makes the ship rectangle longer in the horizontal direction by ship.size. In other case it does the same in vertical scale
+            if ship.orientation == "h":
+                width = ship.size * self.sq_size - 2 * self.edge_margin
+                height = self.sq_size - 2 * self.edge_margin
+            else:
+                width = self.sq_size - 2 * self.edge_margin
+                height = ship.size * self.sq_size - 2 * self.edge_margin
+
+            rect = pygame.Rect(x, y, width, height)
+            pygame.draw.rect(self.SCREEN, self.ship_color, rect, border_radius=20)
+
+    def _log(self, msg: str):
+        if self.config.on_log:
+            self.config.on_log(msg)
+
+    def _header(self, mode=None, ai=None, sim=None):
+        if self.config.on_header:
+            self.config.on_header(mode, ai, sim)
+
+    def _ai_name(self, ai_type):
+        names = {
+            None: "Random Move AI",
+            0: "Constraint-Aware AI",
+            1: "No-Adjacency Rule AI",
+            2: "No-Singleton Ships AI",
+            3: "Heatmap Ship Counting AI",
+            4: "Bayesian Belief Sampling AI",
+            4.1: "Heuristic Bayesian Sampling AI",
+            5: "Heatmap-to-Bayesian Hybrid AI",
+            5.1: "Heatmap-to-Heuristic Bayesian Hybrid AI",
+        }
+        return names.get(ai_type, str(ai_type))
+    ########################################################################################
+
+    def run(self):
+        SIM_NUM = self.config.sim_num
+        SIM_TYPE = self.config.sim_type
+        AI_TYPE = self.config.ai_type
+        AI_MOVE_SPEED = self.config.ai_move_speed
+        STAT_REPORT = self.config.stat_report
+        COMPET_SELFPLAY = self.config.compet_selfplay
+        AI_TYPE_1 = self.config.ai_type_1
+        AI_TYPE_2 = self.config.ai_type_2
+
+        #Base size for one grid above, one grid below
+        if COMPET_SELFPLAY:
+            base_width = self.sq_size * 20 + self.lr_margin / 2
+        else:
+            base_width = self.sq_size * 10 + self.lr_margin / 2
+        base_height = self.sq_size * 20 + self.ud_margin
+
+
+        #Simulation initialization and AI types
+        animating = True
+        simulation_batch = {}
+        player1_wins = 0
+        player2_wins = 0
+
+        if AI_TYPE == "all":
+            ai_types = [None, 0, 1, 2, 3, 4, 4.1, 5, 5.1]
+        else:
+            ai_types = [AI_TYPE]
+
+        #BOARD LAYOUT POSITIONS
+        if COMPET_SELFPLAY:
+            P1_SEARCH_LEFT = self.edge_margin
+            P1_SEARCH_TOP = self.edge_margin
+
+            P2_SEARCH_LEFT = self.sq_size * 10 + self.lr_margin + self.edge_margin
+            P2_SEARCH_TOP = self.edge_margin
+
+            P1_SHIPS_LEFT = self.edge_margin
+            P1_SHIPS_TOP = 10 * self.sq_size + self.ud_margin
+
+            P2_SHIPS_LEFT = self.sq_size * 10 + self.lr_margin + self.edge_margin
+            P2_SHIPS_TOP = 10 * self.sq_size + self.ud_margin
+
+        #Run the simulations with all specified AIs and specified seeding parameters
+        for AI_TYPE in ai_types:
+            if not COMPET_SELFPLAY:
+                print("-------------- Simulating AI type {} --------------".format(AI_TYPE))
+                self._log("---- Simulating AI type {} ----".format(AI_TYPE))
+                self._header(mode="Batch Simulation", ai=self._ai_name(AI_TYPE), sim="0/{}".format(SIM_NUM))
+
+            # Per agent reset
+            sim_output = []
+            iter_num = 0
+            current_seed = self.start_seed
+            pausing = False
+
+            #Side heatmap included:
+            if AI_TYPE in {3, 4, 4.1, 5, 5.1}:
+                if COMPET_SELFPLAY:
+                    P1_SHIPS_LEFT = self.edge_margin
+                    P1_SHIPS_TOP = self.edge_margin
+
+                    P1_SEARCH_LEFT = P1_SHIPS_LEFT + self.sq_size * 10 + self.lr_margin
+                    P1_SEARCH_TOP = P1_SHIPS_TOP
+
+                    P1_HEATMAP_LEFT = P1_SEARCH_LEFT + self.sq_size * 10 + self.lr_margin
+                    P1_HEATMAP_TOP = P1_SHIPS_TOP
+
+                    P2_SHIPS_LEFT = self.edge_margin
+                    P2_SHIPS_TOP = P1_SHIPS_TOP + self.sq_size * 10 + self.ud_margin
+
+                    P2_SEARCH_LEFT = P2_SHIPS_LEFT + self.sq_size * 10 + self.lr_margin
+                    P2_SEARCH_TOP = P2_SHIPS_TOP
+
+                    P2_HEATMAP_LEFT = P2_SEARCH_LEFT + self.sq_size * 10 + self.lr_margin
+                    P2_HEATMAP_TOP = P2_SHIPS_TOP
+
+                    width = self.sq_size * 10 * 3 + self.lr_margin * 4 + self.edge_margin * 2
+                    height = self.sq_size * 10 * 2 + self.ud_margin * 3
+                else:
+                    width = base_width + self.sq_size * 11  #Add room for a 10x10 heatmap + margin
+                    height = base_height
+            else:
+                if COMPET_SELFPLAY:
+                    width = base_width + self.sq_size
+                else:
+                    width = base_width
+                height = base_height
+
+            #Set game window
+            self.SCREEN = pygame.display.set_mode((width, height))
+
+            #(Re)create a game for this agent
+            if SIM_TYPE in ("academic", "reproducible"):
+                game = Model_ENGINE.Game(current_seed)
+                if SIM_TYPE == "reproducible":
+                    current_seed += 1
+            else:
+                game = Model_ENGINE.Game()
+
+            #Main game loop
+            while animating:
+                #Check for different play actions (button pushes and mouse clicks)
+                for event in pygame.event.get():
+                    if event.type == pygame.QUIT:
+                        animating = False
+                    #ESC button exits, SPACE pauses
+                    elif event.type == pygame.KEYDOWN:
+                        if event.key == pygame.K_ESCAPE:
+                            animating = False
+
+                        elif event.key == pygame.K_SPACE:
+                            pausing = not pausing
+
+                if not pausing:
+                    pygame.time.wait(AI_MOVE_SPEED)
+                    self.SCREEN.fill(self.background)
+
+                    #AI moves
+                    if COMPET_SELFPLAY:
+                        #In competitive self-play, choose AI type per player
+                        current_player = game.player1 if game.turn == 1 else game.player2
+                        current_ai_type = AI_TYPE_1 if game.turn == 1 else AI_TYPE_2
+
+                        if current_ai_type is None:
+                            game.random_AI(current_player)
+                        else:
+                            game.basic_constrainted_AI(current_player, current_ai_type)
+                    else:
+                        #Normal (single-AI) mode
+                        current_player = game.player1 if game.turn == 1 else game.player2
+                        if AI_TYPE is None:
+                            game.random_AI(current_player)
+                        else:
+                            game.basic_constrainted_AI(current_player, AI_TYPE)
+
+                    #In self-play: change turn ONLY if the last shot was a miss and the game is not over
+                    if COMPET_SELFPLAY and not game.over and not game.last_shot_was_hit:
+                        game.turn = 3 - game.turn
+
+                    #Move counter
+                    if COMPET_SELFPLAY:
+                        AI_move_count_surface = self.font_game.render("MOVE COUNT = {}".format((game.move_count + 1) // 2), True,
+                                                                      (255, 255, 255))
+                    else:
+                        AI_move_count_surface = self.font_game.render("MOVE COUNT = {}".format(game.move_count), True, (255, 255, 255))
+
+                    #Placing boards
+                    if COMPET_SELFPLAY:
+                        self.draw_grid(game.player1, left=P1_SEARCH_LEFT, top=P1_SEARCH_TOP, search=True)
+                        self.draw_grid(game.player2, left=P2_SEARCH_LEFT, top=P2_SEARCH_TOP, search=True)
+
+                        self.draw_ships(game.player1, left=P1_SHIPS_LEFT, top=P1_SHIPS_TOP)
+                        self.draw_grid(game.player1, left=P1_SHIPS_LEFT, top=P1_SHIPS_TOP)
+
+                        self.draw_ships(game.player2, left=P2_SHIPS_LEFT, top=P2_SHIPS_TOP)
+                        self.draw_grid(game.player2, left=P2_SHIPS_LEFT, top=P2_SHIPS_TOP)
+                    else:
+                        self.draw_grid(game.player1, left=self.edge_margin, top=(10 * self.sq_size + self.ud_margin - self.edge_margin))
+                        self.draw_grid(game.player2, left=self.edge_margin, top=self.edge_margin, search=True)
+                        self.draw_ships(game.player1, left=self.edge_margin, top=(10 * self.sq_size + self.ud_margin - self.edge_margin))
+
+                    #If AI_TYPE needs heatmap, show live heatmap to the right
+                    if AI_TYPE in {3, 4, 4.1, 5, 5.1}:
+                        if COMPET_SELFPLAY:
+                            self.draw_heatmap_panel(game, left=P1_HEATMAP_LEFT, top=P1_HEATMAP_TOP, player=game.player1)
+                            self.draw_heatmap_panel(game, left=P2_HEATMAP_LEFT, top=P2_HEATMAP_TOP, player=game.player2)
+
+                        else:
+                            title = self.font_game.render("SHIP PROBABILITY HEATMAP", True, (255, 255, 255))
+                            hm_left = int(self.edge_margin + self.sq_size * 10 + self.lr_margin / 2)  # right of the AI grid
+                            hm_top = int(self.edge_margin)
+                            self.SCREEN.blit(title, (hm_left + 1.8 * self.sq_size, hm_top + 10 * self.sq_size))
+                            self.draw_heatmap_panel(game, left=hm_left, top=hm_top)
+
+                    if COMPET_SELFPLAY:
+                        self.SCREEN.blit(AI_move_count_surface, (self.sq_size * 8 + self.edge_margin, self.sq_size * 10 + self.edge_margin))
+                    else:
+                        self.SCREEN.blit(AI_move_count_surface, (self.sq_size * 3 + self.edge_margin, self.sq_size * 10 + self.edge_margin / 1.4))
+
+                    #Check game over status
+                    if game.over is True:
+                        if COMPET_SELFPLAY:
+                            if game.turn == 1:
+                                player1_wins += 1
+                                print("Winner: Player 1")
+                            else:
+                                player2_wins += 1
+                                print("Winner: Player 2")
+
+                        total_moves = game.move_count if not COMPET_SELFPLAY else (game.move_count + 1) // 2
+                        sim_output.append(total_moves)
+                        iter_num += 1
+                        print("Simulation {} ended with move count {}".format(iter_num, game.move_count))
+                        self._log("Simulation {} ended in {} moves".format(iter_num, game.move_count))
+                        self._header(sim="{}/{}".format(iter_num, SIM_NUM))
+
+                        if SIM_TYPE == "academic":
+                            game = Model_ENGINE.Game(current_seed)
+                        elif SIM_TYPE == "reproducible":
+                            game = Model_ENGINE.Game(current_seed)
+                            current_seed += 1
+                        else:
+                            game = Model_ENGINE.Game()
+
+                    pygame.display.flip()
+
+                #Stop or change AI type
+                if iter_num >= SIM_NUM and len(ai_types) > 0:
+                    simulation_batch["Type {} AI data".format(AI_TYPE)] = sim_output
+                    break
+
+        if STAT_REPORT and COMPET_SELFPLAY:
+            self._log("[Saving] Statistical Reports")
+            print("Player 1 win count - {}\nPlayer 2 win count - {}".format(player1_wins, player2_wins))
+            self._log("[Saved] Statistical Reports")
+        if STAT_REPORT and not COMPET_SELFPLAY:
+            self._log("[Saving] Statistical Reports")
+            path1, path2 = Statistics_OUTPUT.create_report_folders(base_dir=self.config.report_base_dir)
+            Statistics_OUTPUT.write_ai_stats_to_pdf(simulation_batch, output_dir=path1)
+            Statistics_OUTPUT.plot_ai_move_distributions(simulation_batch, output_dir=path1)
+            Statistics_OUTPUT.write_ai_comparison_report(simulation_batch, output_dir=path2)
+            Statistics_OUTPUT.plot_ai_mean_moves(simulation_batch, output_dir=path2)
+            Statistics_OUTPUT.plot_ai_boxplots(simulation_batch, output_dir=path2)
+            self._log("[Saved] Statistical Reports")
+        pygame.quit()
+
+
+def run_game(config: GameConfig):
+    try:
+        GameGUI(config).run()
+        if config.on_done:
+            config.on_done()
+    except Exception:
+        if config.on_error:
+            config.on_error()
+        raise
+
+
+
+#Backwards-compatible entrypoint
+def start_game(SIM_NUM, SIM_TYPE, AI_TYPE, AI_MOVE_SPEED, STAT_REPORT, COMPET_SELFPLAY, AI_TYPE_1, AI_TYPE_2):
+    run_game(GameConfig(
+        sim_num=SIM_NUM,
+        sim_type=SIM_TYPE,
+        ai_type=AI_TYPE,
+        ai_move_speed=AI_MOVE_SPEED,
+        stat_report=STAT_REPORT,
+        compet_selfplay=COMPET_SELFPLAY,
+        ai_type_1=AI_TYPE_1,
+        ai_type_2=AI_TYPE_2,
+        start_seed=START_SEED
+    ))
