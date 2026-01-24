@@ -171,6 +171,47 @@ class GameGUI:
             rect = pygame.Rect(x, y, width, height)
             pygame.draw.rect(self.SCREEN, self.ship_color, rect, border_radius=20)
 
+    def draw_selfplay_separators_and_labels(
+        self,
+        x_sep: int,
+        y_top_end: int,
+        y_bottom_start: int,
+        height: int,
+        p1_center_x: int,
+        p2_center_x: int,
+        line_color=(0, 0, 0),
+        line_width=6):
+
+        y1a = int(self.edge_margin)
+        y1b = int(y_top_end - 2)
+        y2a = int(y_bottom_start + 2)
+        y2b = int(height - self.edge_margin)
+
+        #Top segment
+        pygame.draw.line(self.SCREEN, line_color, (x_sep, y1a), (x_sep, y1b), width=line_width)
+        #Bottom segment
+        pygame.draw.line(self.SCREEN, line_color, (x_sep, y2a), (x_sep, y2b), width=line_width)
+
+        #Labels (P1 / P2)
+        gap_mid_y = int((y_top_end + y_bottom_start) / 2)
+
+        def draw_pill_label(text: str, cx: int, cy: int):
+            surf = self.font_game.render(text, True, (255, 255, 255))
+            rect = surf.get_rect(center=(cx, cy))
+
+            # semi-transparent dark "pill" behind text for readability
+            pad_x, pad_y = 16, 10
+            pill = pygame.Surface((rect.width + pad_x, rect.height + pad_y), pygame.SRCALPHA)
+            pill.fill((0, 0, 0, 0))  # alpha
+            pill_rect = pill.get_rect(center=(cx, cy))
+
+            self.SCREEN.blit(pill, pill_rect)
+            self.SCREEN.blit(surf, rect)
+
+        draw_pill_label("P1", p1_center_x, gap_mid_y)
+        draw_pill_label("P2", p2_center_x, gap_mid_y)
+
+
     def _log(self, msg: str):
         if self.config.on_log:
             self.config.on_log(msg)
@@ -185,11 +226,11 @@ class GameGUI:
             0: "Constraint-Aware AI",
             1: "No-Adjacency Rule AI",
             2: "No-Singleton Ships AI",
-            3: "Heatmap Ship Counting AI",
+            3: "Probabilistic Sampling AI",
             4: "Bayesian Belief Sampling AI",
             4.1: "Heuristic Bayesian Sampling AI",
-            5: "Heatmap-to-Bayesian Hybrid AI",
-            5.1: "Heatmap-to-Heuristic Bayesian Hybrid AI",
+            5: "Probabilistic-Bayesian Hybrid AI",
+            5.1: "Probabilistic-Heuristic Bayesian Hybrid AI",
         }
         return names.get(ai_type, str(ai_type))
     ########################################################################################
@@ -241,7 +282,9 @@ class GameGUI:
         for AI_TYPE in ai_types:
             if not COMPET_SELFPLAY:
                 print("-------------- Simulating AI type {} --------------".format(AI_TYPE))
-                self._log("---- Simulating AI type {} ----".format(AI_TYPE))
+                self._log("==============================")
+                self._log("{}".format(self._ai_name(AI_TYPE)))
+                self._log("=======vvvvvvvvvvvvvvvvvv=======")
                 self._header(mode="Batch Simulation", ai=self._ai_name(AI_TYPE), sim="0/{}".format(SIM_NUM))
 
             # Per agent reset
@@ -336,8 +379,7 @@ class GameGUI:
 
                     #Move counter
                     if COMPET_SELFPLAY:
-                        AI_move_count_surface = self.font_game.render("MOVE COUNT = {}".format((game.move_count + 1) // 2), True,
-                                                                      (255, 255, 255))
+                        AI_move_count_surface = self.font_game.render("MOVE COUNT = {}".format((game.move_count + 1) // 2), True, (255, 255, 255))
                     else:
                         AI_move_count_surface = self.font_game.render("MOVE COUNT = {}".format(game.move_count), True, (255, 255, 255))
 
@@ -351,6 +393,24 @@ class GameGUI:
 
                         self.draw_ships(game.player2, left=P2_SHIPS_LEFT, top=P2_SHIPS_TOP)
                         self.draw_grid(game.player2, left=P2_SHIPS_LEFT, top=P2_SHIPS_TOP)
+
+                        #Column separator X
+                        x_sep = int(P1_SEARCH_LEFT + 10 * self.sq_size + self.lr_margin / 2)
+                        y_top_end = int(P1_SEARCH_TOP + 10 * self.sq_size)   #Bottom of top search boards
+                        y_bottom_start = int(P1_SHIPS_TOP)                   #Top of bottom ship boards
+
+                        #Centers for labels in each column
+                        p1_center_x = int(P1_SEARCH_LEFT + 5 * self.sq_size)
+                        p2_center_x = int(P2_SEARCH_LEFT + 5 * self.sq_size)
+
+                        self.draw_selfplay_separators_and_labels(
+                            x_sep=x_sep,
+                            y_top_end=y_top_end,
+                            y_bottom_start=y_bottom_start,
+                            height=height,
+                            p1_center_x=p1_center_x,
+                            p2_center_x=p2_center_x)
+
                     else:
                         self.draw_grid(game.player1, left=self.edge_margin, top=(10 * self.sq_size + self.ud_margin - self.edge_margin))
                         self.draw_grid(game.player2, left=self.edge_margin, top=self.edge_margin, search=True)
@@ -379,23 +439,28 @@ class GameGUI:
                         if COMPET_SELFPLAY:
                             if game.turn == 1:
                                 player1_wins += 1
-                                print("Winner: Player 1")
+                                self._log("Winner: Player 1")
                             else:
                                 player2_wins += 1
-                                print("Winner: Player 2")
-
+                                self._log("Winner: Player 2")
                         total_moves = game.move_count if not COMPET_SELFPLAY else (game.move_count + 1) // 2
                         sim_output.append(total_moves)
                         iter_num += 1
-                        print("Simulation {} ended with move count {}".format(iter_num, game.move_count))
-                        self._log("Simulation {} ended in {} moves".format(iter_num, game.move_count))
-                        self._header(sim="{}/{}".format(iter_num, SIM_NUM))
+                        if COMPET_SELFPLAY:
+                            self._header(mode="AI vs AI Simulation", ai="{} vs {}".format(self._ai_name(AI_TYPE_1), self._ai_name(AI_TYPE_2)), sim="{}/{} | Score {}-{}".format(iter_num, SIM_NUM, player1_wins, player2_wins))
+
+                        else:
+                            self._header(sim="{}/{}".format(iter_num, SIM_NUM))
+
+                        self._log("Simulation {} ended in {} moves".format(iter_num, total_moves))
 
                         if SIM_TYPE == "academic":
                             game = Model_ENGINE.Game(current_seed)
+
                         elif SIM_TYPE == "reproducible":
                             game = Model_ENGINE.Game(current_seed)
                             current_seed += 1
+
                         else:
                             game = Model_ENGINE.Game()
 

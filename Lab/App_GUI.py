@@ -101,7 +101,7 @@ who_starts = CTkOptionMenu(card_human, values=["You start", "AI starts"], fg_col
 who_starts.grid(row=1, column=1, sticky="ew", padx=12, pady=4)
 
 CTkLabel(card_human, text="Opponent AI:", font=("Segoe UI", 12), text_color=TEXT_MUTED).grid(row=2, column=0, sticky="w", padx=12, pady=4)
-ai_vs_menu = CTkOptionMenu(card_human, values=["Random Move AI", "Constraint-Aware AI", "No-Adjacency Rule AI", "No-Singleton Ships AI", "Heatmap Ship Counting AI", "Bayesian Belief Sampling AI", "Heuristic Bayesian Sampling AI", "Heatmap-to-Bayesian Hybrid AI", "Heatmap-to-Heuristic Bayesian Hybrid AI"], fg_color="#343638",button_color="#1C5149",text_color="#9e9e9e")
+ai_vs_menu = CTkOptionMenu(card_human, values=["Random Move AI", "Constraint-Aware AI", "No-Adjacency Rule AI", "No-Singleton Ships AI", "Probabilistic Sampling AI", "Bayesian Belief Sampling AI", "Heuristic Bayesian Sampling AI", "Probabilistic-Bayesian Hybrid AI", "Probabilistic-Heuristic Bayesian Hybrid AI"], fg_color="#343638",button_color="#1C5149",text_color="#9e9e9e")
 ai_vs_menu.grid(row=2, column=1, sticky="ew", padx=12, pady=4)
 
 CTkLabel(card_human, text="AI delay (ms):", font=("Segoe UI", 12), text_color=TEXT_MUTED).grid(row=3, column=0, sticky="w", padx=12, pady=4)
@@ -135,7 +135,7 @@ batch_seed.insert(0, "42")
 batch_seed.grid(row=3, column=1, sticky="ew", padx=12, pady=4)
 
 CTkLabel(card_batch, text="AI type:", font=("Segoe UI", 12), text_color=TEXT_MUTED).grid(row=4, column=0, sticky="w", padx=12, pady=4)
-batch_ai_menu = CTkOptionMenu(card_batch, values=["All available models", "Random Move AI", "Constraint-Aware AI", "No-Adjacency Rule AI", "No-Singleton Ships AI", "Heatmap Ship Counting AI", "Bayesian Belief Sampling AI", "Heuristic Bayesian Sampling AI", "Heatmap-to-Bayesian Hybrid AI", "Heatmap-to-Heuristic Bayesian Hybrid AI"], fg_color="#343638",button_color="#1C5149",text_color="#9e9e9e")
+batch_ai_menu = CTkOptionMenu(card_batch, values=["All available models", "Random Move AI", "Constraint-Aware AI", "No-Adjacency Rule AI", "No-Singleton Ships AI", "Probabilistic Sampling AI", "Bayesian Belief Sampling AI", "Probabilistic-Bayesian Hybrid AI", "Heatmap-to-Bayesian Hybrid AI", "Probabilistic-Heuristic Bayesian Hybrid AI"], fg_color="#343638",button_color="#1C5149",text_color="#9e9e9e")
 batch_ai_menu.grid(row=4, column=1, sticky="ew", padx=12, pady=4)
 
 batch_report = CTkCheckBox(card_batch, text="Save stats report")
@@ -158,11 +158,11 @@ self_count.insert(0, "1000")
 self_count.grid(row=1, column=1, sticky="ew", padx=12, pady=4)
 
 CTkLabel(card_self, text="AI Player 1:", font=("Segoe UI", 12), text_color=TEXT_MUTED).grid(row=2, column=0, sticky="w", padx=12, pady=4)
-self_ai1 = CTkOptionMenu(card_self, values=["Random Move AI", "Constraint-Aware AI", "No-Adjacency Rule AI", "No-Singleton Ships AI", "Heatmap Ship Counting AI", "Bayesian Belief Sampling AI", "Heuristic Bayesian Sampling AI", "Heatmap-to-Bayesian Hybrid AI", "Heatmap-to-Heuristic Bayesian Hybrid AI"], fg_color="#343638",button_color="#1C5149",text_color="#9e9e9e")
+self_ai1 = CTkOptionMenu(card_self, values=["Random Move AI", "Constraint-Aware AI", "No-Adjacency Rule AI", "No-Singleton Ships AI", "Probabilistic Sampling AI", "Bayesian Belief Sampling AI", "Heuristic Bayesian Sampling AI", "Probabilistic-Bayesian Hybrid AI", "Probabilistic-Heuristic Bayesian Hybrid AI"], fg_color="#343638",button_color="#1C5149",text_color="#9e9e9e")
 self_ai1.grid(row=2, column=1, sticky="ew", padx=12, pady=4)
 
 CTkLabel(card_self, text="AI Player 2:", font=("Segoe UI", 12), text_color=TEXT_MUTED).grid(row=3, column=0, sticky="w", padx=12, pady=4)
-self_ai2 = CTkOptionMenu(card_self,values=["Random Move AI", "Constraint-Aware AI", "No-Adjacency Rule AI", "No-Singleton Ships AI", "Heatmap Ship Counting AI", "Bayesian Belief Sampling AI", "Heuristic Bayesian Sampling AI", "Heatmap-to-Bayesian Hybrid AI", "Heatmap-to-Heuristic Bayesian Hybrid AI"], fg_color="#343638",button_color="#1C5149",text_color="#9e9e9e")
+self_ai2 = CTkOptionMenu(card_self,values=["Random Move AI", "Constraint-Aware AI", "No-Adjacency Rule AI", "No-Singleton Ships AI", "Probabilistic Sampling AI", "Bayesian Belief Sampling AI", "Heuristic Bayesian Sampling AI", "Probabilistic-Bayesian Hybrid AI", "Probabilistic-Heuristic Bayesian Hybrid AI"], fg_color="#343638",button_color="#1C5149",text_color="#9e9e9e")
 self_ai2.grid(row=3, column=1, sticky="ew", padx=12, pady=4)
 
 self_ai_report = CTkCheckBox(card_self, text="Save stats report")
@@ -261,7 +261,7 @@ card_links.grid_columnconfigure((0, 1), weight=1)
 CTkLabel(card_links, text="Useful Links", font=("Segoe UI", 14, "bold"), text_color="white").grid(row=0, column=0, columnspan=2, sticky="w", padx=12, pady=(10, 8))
 
 LINK_1 = "https://example.com"
-LINK_2 = "https://example.com/docs"
+LINK_2 = "https://github.com/StepanTitanyan/Hybrid_Battleship_AI.git"
 
 btn_link1 = CTkButton(card_links, text="Research Work", fg_color="#1C5149", command=lambda: webbrowser.open(LINK_1))
 btn_link2 = CTkButton(card_links, text="User Manual", fg_color="#1C5149", command=lambda: webbrowser.open(LINK_2))
@@ -277,25 +277,27 @@ AI_LABEL_TO_TYPE = {
     "Constraint-Aware AI": 0,
     "No-Adjacency Rule AI": 1,
     "No-Singleton Ships AI": 2,
-    "Heatmap Ship Counting AI": 3,
+    "Probabilistic Sampling AI": 3,
     "Bayesian Belief Sampling AI": 4,
     "Heuristic Bayesian Sampling AI": 4.1,
-    "Heatmap-to-Bayesian Hybrid AI": 5,
-    "Heatmap-to-Heuristic Bayesian Hybrid AI": 5.1,
+    "Probabilistic-Bayesian Hybrid AI": 5,
+    "Probabilistic-Heuristic Bayesian Hybrid AI": 5.1,
 }
 
 
 def _set_status(text: str, color: str):
-    status_pill.configure(text=text, text_color=color)
-
+    app.after(0, lambda: status_pill.configure(text=text, text_color=color))
 
 def _ui_log(text: str):
-    log_line(text)
+    app.after(0, lambda: log_line(text))
 
+def _clear_log():
+    log_box.configure(state="normal")
+    log_box.delete("1.0", "end")
+    log_box.configure(state="disabled")
 
 def _ui_header(mode=None, ai=None, sim=None):
-    set_run_header(mode=mode, ai=ai, sim=sim)
-
+    app.after(0, lambda: set_run_header(mode=mode, ai=ai, sim=sim))
 
 def _ui_done_ok():
     _set_status("● Ready", "#6CFF4D")
@@ -325,6 +327,7 @@ def start_batch_simulation():
         return
 
     _ui_running()
+    _clear_log()
     _ui_header(mode="Batch Simulation", ai=ai_label, sim=f"0/{sim_num}")
     _ui_log(f"[Start] Batch Simulation \n~ sims={sim_num} \n~ type={sim_type} \n~ seed={seed} \n~ AI={ai_label} \n~ report={save_report}")
     if save_report:
@@ -359,8 +362,11 @@ def start_selfplay_simulation():
     #Read inputs from the Batch Simulation card and launch simulations
     try:
         sim_num = int(self_count.get().strip())
-        ai_type1 = AI_LABEL_TO_TYPE.get(self_ai1, "all")
-        ai_type2 = AI_LABEL_TO_TYPE.get(self_ai2, "all")
+        ai1_label = self_ai1.get().strip()
+        ai2_label = self_ai2.get().strip()
+        ai_type1 = AI_LABEL_TO_TYPE.get(ai1_label, None)
+        ai_type2 = AI_LABEL_TO_TYPE.get(ai2_label, None)
+
         save_report = bool(self_ai_report.get())
         out_base_dir = out_folder_right.get().strip() or "./reports"
     except Exception as e:
@@ -369,8 +375,9 @@ def start_selfplay_simulation():
         return
 
     _ui_running()
+    _clear_log()
     _ui_header(mode="AI vs AI Simulation", ai="{} vs {}".format(self_ai1.get().strip(), self_ai2.get().strip()), sim=f"0/{sim_num}")
-    _ui_log(f"[Start] AI vs AI Simulation \n~ sims={sim_num}  \n~ AI={"{} vs {}".format(self_ai1.get().strip(), self_ai2.get().strip())} \n~ report={save_report}")
+    _ui_log(f"[Start] AI vs AI Simulation \n~ sims={sim_num}  \n~ AI-1={"{}".format(self_ai1.get().strip())} \n VS \n~ AI-2={"{}".format(self_ai2.get().strip())} \n~ report={save_report}")
     if save_report:
         _ui_log(f"[Output] Reports folder: {out_base_dir}")
 
@@ -378,7 +385,7 @@ def start_selfplay_simulation():
         sim_num=sim_num,
         sim_type="reproducible",
         ai_type=None,
-        ai_move_speed=200,
+        ai_move_speed=0,
         stat_report=save_report,
         compet_selfplay=True,
         ai_type_1=ai_type1,
