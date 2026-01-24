@@ -8,7 +8,7 @@ import Model_GUI
 ################## Main atributes of the window ##################
 app = CTk()
 app._set_appearance_mode("dark")
-app.geometry("840x840")
+app.geometry("840x910")
 app.eval('tk::PlaceWindow . center')
 app.title("Battleship Playground")
 app.iconbitmap("app_images\\ship.ico")
@@ -150,27 +150,37 @@ card_self = CTkFrame(left_frame, fg_color=CARD_BG, corner_radius=14, border_widt
 card_self.grid(row=3, column=0, sticky="ew", padx=12, pady=5)
 card_self.grid_columnconfigure(1, weight=1)
 
-CTkLabel(card_self, text="Self-Play", font=("Segoe UI", 14, "bold"), text_color="white").grid(row=0, column=0, columnspan=2, sticky="w", padx=12, pady=(10, 8))
+CTkLabel(card_self, text="AI vs AI Simulation", font=("Segoe UI", 14, "bold"), text_color="white").grid(row=0, column=0, columnspan=2, sticky="w", padx=12, pady=(10, 8))
 
 CTkLabel(card_self, text="Sim count:", font=("Segoe UI", 12), text_color=TEXT_MUTED).grid(row=1, column=0, sticky="w", padx=12, pady=4)
 self_count = CTkEntry(card_self)
 self_count.insert(0, "1000")
 self_count.grid(row=1, column=1, sticky="ew", padx=12, pady=4)
 
-CTkLabel(card_self, text="AI Player 1:", font=("Segoe UI", 12), text_color=TEXT_MUTED).grid(row=2, column=0, sticky="w", padx=12, pady=4)
-self_ai1 = CTkOptionMenu(card_self, values=["Random Move AI", "Constraint-Aware AI", "No-Adjacency Rule AI", "No-Singleton Ships AI", "Probabilistic Sampling AI", "Bayesian Belief Sampling AI", "Heuristic Bayesian Sampling AI", "Probabilistic-Bayesian Hybrid AI", "Probabilistic-Heuristic Bayesian Hybrid AI"], fg_color="#343638",button_color="#1C5149",text_color="#9e9e9e")
-self_ai1.grid(row=2, column=1, sticky="ew", padx=12, pady=4)
+CTkLabel(card_self, text="Sim type:", font=("Segoe UI", 12), text_color=TEXT_MUTED).grid(row=2, column=0, sticky="w", padx=12, pady=4)
+self_type = CTkOptionMenu(card_self, values=["random", "reproducible", "academic"], fg_color="#343638",button_color="#1C5149",text_color="#9e9e9e")
+self_type.set("reproducible")
+self_type.grid(row=2, column=1, sticky="ew", padx=12, pady=4)
 
-CTkLabel(card_self, text="AI Player 2:", font=("Segoe UI", 12), text_color=TEXT_MUTED).grid(row=3, column=0, sticky="w", padx=12, pady=4)
+CTkLabel(card_self, text="Seed:", font=("Segoe UI", 12), text_color=TEXT_MUTED).grid(row=3, column=0, sticky="w", padx=12, pady=4)
+self_seed = CTkEntry(card_self)
+self_seed.insert(0, "42")
+self_seed.grid(row=3, column=1, sticky="ew", padx=12, pady=4)
+
+CTkLabel(card_self, text="AI Player 1:", font=("Segoe UI", 12), text_color=TEXT_MUTED).grid(row=4, column=0, sticky="w", padx=12, pady=4)
+self_ai1 = CTkOptionMenu(card_self, values=["Random Move AI", "Constraint-Aware AI", "No-Adjacency Rule AI", "No-Singleton Ships AI", "Probabilistic Sampling AI", "Bayesian Belief Sampling AI", "Heuristic Bayesian Sampling AI", "Probabilistic-Bayesian Hybrid AI", "Probabilistic-Heuristic Bayesian Hybrid AI"], fg_color="#343638",button_color="#1C5149",text_color="#9e9e9e")
+self_ai1.grid(row=4, column=1, sticky="ew", padx=12, pady=4)
+
+CTkLabel(card_self, text="AI Player 2:", font=("Segoe UI", 12), text_color=TEXT_MUTED).grid(row=5, column=0, sticky="w", padx=12, pady=4)
 self_ai2 = CTkOptionMenu(card_self,values=["Random Move AI", "Constraint-Aware AI", "No-Adjacency Rule AI", "No-Singleton Ships AI", "Probabilistic Sampling AI", "Bayesian Belief Sampling AI", "Heuristic Bayesian Sampling AI", "Probabilistic-Bayesian Hybrid AI", "Probabilistic-Heuristic Bayesian Hybrid AI"], fg_color="#343638",button_color="#1C5149",text_color="#9e9e9e")
-self_ai2.grid(row=3, column=1, sticky="ew", padx=12, pady=4)
+self_ai2.grid(row=5, column=1, sticky="ew", padx=12, pady=4)
 
 self_ai_report = CTkCheckBox(card_self, text="Save stats report")
 self_ai_report.select()
-self_ai_report.grid(row=4, column=0, columnspan=2, sticky="w", padx=12, pady=(6, 2))
+self_ai_report.grid(row=6, column=0, columnspan=2, sticky="w", padx=12, pady=(6, 2))
 
 btn_self = CTkButton(card_self, text="Start Self-Play Simulation", height=34, fg_color="#1C5149")
-btn_self.grid(row=5, column=0, columnspan=2, sticky="ew", padx=12, pady=(8, 12))
+btn_self.grid(row=7, column=0, columnspan=2, sticky="ew", padx=12, pady=(8, 12))
 
 ################# Right Panel #################
 #Right frame grid
@@ -362,6 +372,8 @@ def start_selfplay_simulation():
     #Read inputs from the Batch Simulation card and launch simulations
     try:
         sim_num = int(self_count.get().strip())
+        sim_type = self_type.get().strip()
+        seed = int(self_seed.get().strip())
         ai1_label = self_ai1.get().strip()
         ai2_label = self_ai2.get().strip()
         ai_type1 = AI_LABEL_TO_TYPE.get(ai1_label, None)
@@ -377,20 +389,20 @@ def start_selfplay_simulation():
     _ui_running()
     _clear_log()
     _ui_header(mode="AI vs AI Simulation", ai="{} vs {}".format(self_ai1.get().strip(), self_ai2.get().strip()), sim=f"0/{sim_num}")
-    _ui_log(f"[Start] AI vs AI Simulation \n~ sims={sim_num}  \n~ AI-1={"{}".format(self_ai1.get().strip())} \n VS \n~ AI-2={"{}".format(self_ai2.get().strip())} \n~ report={save_report}")
+    _ui_log(f"[Start] AI vs AI Simulation \n~ sims={sim_num} \n~ type={sim_type} \n~ seed={seed} \n~ AI-1={"{}".format(self_ai1.get().strip())} \n VS \n~ AI-2={"{}".format(self_ai2.get().strip())} \n~ report={save_report}")
     if save_report:
         _ui_log(f"[Output] Reports folder: {out_base_dir}")
 
     config = Model_GUI.GameConfig(
         sim_num=sim_num,
-        sim_type="reproducible",
+        sim_type=sim_type,
         ai_type=None,
         ai_move_speed=0,
         stat_report=save_report,
         compet_selfplay=True,
         ai_type_1=ai_type1,
         ai_type_2=ai_type2,
-        start_seed=42,
+        start_seed=seed,
         report_base_dir=out_base_dir,
         on_log=_ui_log,
         on_header=_ui_header,
