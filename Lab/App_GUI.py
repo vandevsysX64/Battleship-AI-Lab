@@ -4,6 +4,7 @@ import os
 import webbrowser
 import threading
 import Model_GUI
+import Human_GUI
 
 ################## Main atributes of the window ##################
 app = CTk()
@@ -106,7 +107,7 @@ ai_vs_menu.grid(row=2, column=1, sticky="ew", padx=12, pady=4)
 
 CTkLabel(card_human, text="AI delay (ms):", font=("Segoe UI", 12), text_color=TEXT_MUTED).grid(row=3, column=0, sticky="w", padx=12, pady=4)
 ai_delay = CTkEntry(card_human)
-ai_delay.insert(0, "200")
+ai_delay.insert(0, "300")
 ai_delay.grid(row=3, column=1, sticky="ew", padx=12, pady=4)
 
 btn_play = CTkButton(card_human, text="Play Now", height=34, fg_color="#1C5149")
@@ -291,9 +292,11 @@ AI_LABEL_TO_TYPE = {
     "Bayesian Belief Sampling AI": 4,
     "Heuristic Bayesian Sampling AI": 4.1,
     "Probabilistic-Bayesian Hybrid AI": 5,
-    "Probabilistic-Heuristic Bayesian Hybrid AI": 5.1,
-}
+    "Probabilistic-Heuristic Bayesian Hybrid AI": 5.1}
 
+START_TO_NUM = {
+    "You start" : 1, 
+    "AI starts" : 2}
 
 def _set_status(text: str, color: str):
     app.after(0, lambda: status_pill.configure(text=text, text_color=color))
@@ -320,6 +323,36 @@ def _ui_running():
 def _ui_error():
     _set_status("● Error", "#FF4D4D")
 
+######################################### Human vs AI #########################################
+def start_humanAI():
+    #Read inputs from the AIvsHuman and start game
+    try:
+        start_label = who_starts.get().strip()
+        ai_label = ai_vs_menu.get().strip()
+
+        start = START_TO_NUM.get(start_label, None)
+        ai_en = AI_LABEL_TO_TYPE.get(ai_label, None)
+
+        ai_delay_ms = int(ai_delay.get().strip())
+
+    except Exception as e:
+        _ui_log(f"[Error] Invalid inputs: {e}")
+        _ui_error()
+        return
+
+    _ui_running()
+    _clear_log()
+    _ui_header(mode="AI vs Human", ai="{}".format(ai_vs_menu.get().strip()), sim="___")
+    _ui_log(f"[Start] AI vs Human\n~ Enemy AI={ai_label}\n~ Who starts={start_label}\n~ Delay={ai_delay_ms}ms")
+
+    def _runner():
+        try:
+            Human_GUI.start_human_game(AI_enabled=True, AI_type=ai_en, AI_delay_ms=ai_delay_ms, show_ship_covers=True, start_turn=start, SEED=None)
+            _ui_done_ok()
+        except Exception as e:
+            _ui_log(f"[Error] Simulation crashed: {e}")
+            _ui_error()
+    threading.Thread(target=_runner, daemon=True).start()
 ######################################### Batch Sim #########################################
 def start_batch_simulation():
     #Read inputs from the Batch Simulation card and launch simulations
@@ -369,7 +402,7 @@ def start_batch_simulation():
     threading.Thread(target=_runner, daemon=True).start()
 ######################################### AIvsAI Sim #########################################
 def start_selfplay_simulation():
-    #Read inputs from the Batch Simulation card and launch simulations
+    #Read inputs from the AIvsAI Simulation card and launch simulations
     try:
         sim_num = int(self_count.get().strip())
         sim_type = self_type.get().strip()
@@ -418,6 +451,7 @@ def start_selfplay_simulation():
             _ui_error()
     threading.Thread(target=_runner, daemon=True).start()
 ######################################### Start Buttons #########################################
+btn_play.configure(command=start_humanAI)
 btn_batch.configure(command=start_batch_simulation)
 btn_self.configure(command=start_selfplay_simulation)
 app.mainloop()
