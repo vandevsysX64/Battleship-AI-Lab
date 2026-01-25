@@ -124,6 +124,7 @@ The launcher shows:
 - **SPACE**: pause/unpause
 - **ENTER**: restart the match (same settings)
 - **ESC**: quit
+  
 Controls are the same for all the simulation modules, except the shooting mechanic.
 
 ### Layout (4 boards)
