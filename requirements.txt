@@ -1,0 +1,7 @@
+# Third-party dependencies detected from the project source files
+customtkinter
+pygame
+numpy
+scipy
+matplotlib
+reportlab

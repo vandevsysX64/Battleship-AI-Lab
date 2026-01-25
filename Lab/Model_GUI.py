@@ -179,7 +179,7 @@ class GameGUI:
         height: int,
         p1_center_x: int,
         p2_center_x: int,
-        line_color=(0, 0, 0),
+        line_color=(255, 255, 255),
         line_width=6):
 
         y1a = int(self.edge_margin)
