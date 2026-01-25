@@ -1,15 +1,13 @@
-# Hybrid Battleship AI (GUI + Simulation + Stats)
+# Hybrid Battleship AI (GUI + Simulation + Stats + CLI)
 
 A Python Battleship project that lets you:
 - **Play Human vs AI** (interactive Pygame game)
 - **Run large batch simulations** (thousands of games) with reproducible seeding
 - **Run AI vs AI self-play tournaments**
 - **Generate statistical reports** (PDF + plots) to compare AI strategies
+- **Run everything headless from the terminal** (CLI runner)
 
-This repository is structured so the **game engine (rules + AI)** is separated from the **GUIs (launcher / Pygame)** and the **reporting layer**, making it easy to add new AI strategies and scale experiments.
-- The project can be used both as:
-  - A teaching tool for search algorithms and Bayesian reasoning,
-  - And as a small experimental framework for implementing and comparing AI strategies in a simple, transparent environment.
+This repository is structured so the **game engine (rules + AI)** is separated from the **GUIs (launcher / Pygame)**, the **CLI runner**, and the **reporting layer**, making it easy to add new AI strategies and scale experiments.
 
 ---
 
@@ -20,12 +18,14 @@ This repository is structured so the **game engine (rules + AI)** is separated f
 - [Human vs AI (Pygame)](#human-vs-ai-pygame)
 - [Batch simulation mode](#batch-simulation-mode)
 - [AI vs AI self-play mode](#ai-vs-ai-self-play-mode)
+- [CLI runner (headless)](#cli-runner-headless)
 - [AI strategy catalog](#ai-strategy-catalog)
 - [Reproducibility & seeding](#reproducibility--seeding)
 - [Statistical reporting](#statistical-reporting)
 - [Project architecture](#project-architecture)
 - [How to add a new AI type (developer guide)](#how-to-add-a-new-ai-type-developer-guide)
 - [Scalability notes](#scalability-notes)
+- [License](#license)
 
 ---
 
@@ -36,23 +36,28 @@ This repository is structured so the **game engine (rules + AI)** is separated f
   Core Battleship rules, board state, ship placement, move logic, and all AI strategies.
 
 - **`Human_GUI.py`**  
-  Interactive Human vs AI gameplay UI (Pygame).
+  Interactive Human vs AI gameplay UI (Pygame). Exposes a callable entrypoint: `start_human_game(...)`.
 
 - **`Model_GUI.py`**  
-  Simulation UI (Pygame) for running many games + optional heatmap visualization + report generation.
+  Simulation UI (Pygame) for running many games, optional heatmap visualization, and report generation.
+  Uses a clean config object: `GameConfig`.
 
 - **`Statistics_OUTPUT.py`**  
   Report generator:
   - per-AI descriptive statistics PDFs
-  - comparison summary PDF
-  - distribution plots, QQ plots, and comparison charts
+  - AI comparison summary PDF
+  - distribution plots + QQ plots + comparison charts
+  - **AI vs AI matchup reports** (PDF + plots)
 
 - **`App_GUI.py`**  
   Modern launcher GUI (CustomTkinter) that lets you run:
   - Human vs AI
   - Batch simulations
-  - AI vs AI simulations  
+  - AI vs AI self-play  
   …with live logs + output folder selection.
+
+- **`battleship_runner.py`**  
+  **Terminal/CLI runner** (argparse) for batch + self-play runs, including optional report generation.
 
 ---
 
@@ -72,14 +77,15 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 3) Run the launcher
+### 3) Run the launcher (GUI)
 ```bash
 python App_GUI.py
 ```
 
-> If you prefer not to use the launcher, you can directly run the Pygame modules:
-> - `python Human_GUI.py` (if you add a `__main__` entry) or call `start_human_game(...)` from another script
-> - `python Model_GUI.py` (if you add a `__main__` entry) or call `run_game(GameConfig(...))`
+### 4) Or run headless (CLI)
+```bash
+python battleship_runner.py batch --ai all --n 1000 --sim_type reproducible --seed 42 --report --out reports
+```
 
 ---
 
@@ -124,7 +130,6 @@ The launcher shows:
 - **SPACE**: pause/unpause
 - **ENTER**: restart the match (same settings)
 - **ESC**: quit
-Controls are the same for all the simulation modules, except the shooting mechanic.
 
 ### Layout (4 boards)
 - **Top-left**: your *shooting/search* grid (where you click)
@@ -164,6 +169,46 @@ You can use it to answer questions like:
 
 ---
 
+## CLI runner (headless)
+
+If your screen is small, you’re on a remote machine, or you want automation, use the CLI runner:
+- **`battleship_runner.py`**
+
+It has two subcommands:
+- `batch` → run one AI (or all AIs) many times
+- `selfplay` → run AI vs AI many times
+
+### Batch (one AI or all AIs)
+```bash
+# Run 1000 games with AI type 5.1, reproducible seeds, and generate reports
+python battleship_runner.py batch --ai 5.1 --n 1000 --sim_type reproducible --seed 42 --report --out reports
+
+# Run all AIs (random + 0..5.1), no reports
+python battleship_runner.py batch --ai all --n 2000 --sim_type reproducible --seed 42
+```
+
+### Self-play (AI vs AI)
+```bash
+# Type 3 vs Type 5.1, 3000 games, start turn = Player 2 (default), with reports
+python battleship_runner.py selfplay --ai1 3 --ai2 5.1 --n 3000 --sim_type reproducible --seed 42 --report --out reports
+
+# Same matchup, but Player 1 starts each game
+python battleship_runner.py selfplay --ai1 3 --ai2 5.1 --n 3000 --start_turn 1
+```
+
+### AI type values (CLI)
+Accepted inputs:
+- `random` / `none` → Random Move AI (`None`)
+- `0, 1, 2, 3, 4, 4.1, 5, 5.1`
+- `all` (batch only)
+
+### Why this runner is useful
+- Generates reports without opening any GUI windows
+- Uses a non-interactive matplotlib backend automatically (so it works on servers)
+- Easy to integrate into experiments, CI, or parameter sweeps
+
+---
+
 ## AI strategy catalog
 
 All AIs live in **`Model_ENGINE.Game.basic_constrainted_AI(player, AI_type)`**.
@@ -196,7 +241,7 @@ Below is the meaning of each `AI_type` (as implemented in the engine):
 - **Heatmap is visualized** in the simulation UI
 
 ### `4` — Bayesian Belief Sampling AI
-- generates many consistent “belief boards” (e.g., 500 samples) that match:
+- generates many consistent “belief boards” that match:
   - all known hits
   - all known misses
   - all game rules / constraints (including forbidden zones)
@@ -207,7 +252,6 @@ Below is the meaning of each `AI_type` (as implemented in the engine):
 - same belief-sampling approach as type 4, but adds heuristic bias:
   - cells adjacent to hits get boosted
   - cells near patterns of misses get penalized
-- idea: reduce sampling noise and guide selection early/mid game
 
 ### `5` — Probabilistic → Bayesian Hybrid AI
 - early game: behaves like **type 3 heatmap** (fast global search)
@@ -248,13 +292,19 @@ When report generation is enabled, the project creates a timestamped folder like
 reports/
   report_YYYY-MM-DD_HH-MM-SS/
     Per_ai_data/
-      <AI_name>.pdf
-      <AI_name>_Histogram.png
-      <AI_name>_QQ.png
+      <ai_name>.pdf
+      type_<ai_id>.png
+      type_<ai_id>_QQ.png
     AI_comparison/
       AI_comparison_summary.pdf
-      MeanMoves_Bar.png
-      AI_Boxplot.png
+      AI_mean_moves_with_CI.png
+      AI_move_count_boxplot.png
+    AI_vs_AI/
+      AI_vs_AI_summary.pdf
+      Plots/
+        Selfplay_Move_Distribution.png
+        Selfplay_Move_Contribution.png
+        Selfplay_Accuracy_Summary.png
 ```
 
 ### What’s inside the per-AI PDF
@@ -268,16 +318,20 @@ For each AI, the report includes metrics like:
 - **Shapiro–Wilk** normality p-value (when the sample size allows it)
 
 Plus:
-- histogram plot
+- move-count distribution plot
 - QQ plot against a Normal reference
 
-### What’s inside the comparison report
+### What’s inside the AI comparison report
 - ranks AIs by mean moves (lower is better)
 - computes relative improvement vs a baseline
 - includes visual comparisons (mean bars + boxplots)
 
 ### What’s inside the AI vs AI report
-- !!!Yet to be implemented
+- win counts + win rates (with Wilson 95% CI)
+- move-count summary statistics
+- per-player shot counts + accuracies
+- plots for distribution + move contribution + accuracy comparison
+
 ---
 
 ## Project architecture
@@ -290,13 +344,16 @@ Plus:
 
 2. **UI layer**
    - `Human_GUI.py` for interactive play
-   - `Model_GUI.py` for simulation playback + heatmaps
+   - `Model_GUI.py` for simulation playback + optional heatmaps
 
-3. **Analytics layer (`Statistics_OUTPUT.py`)**
-   - takes raw move counts per AI
+3. **CLI layer**
+   - `battleship_runner.py` for batch/self-play experiments without any GUI
+
+4. **Analytics layer (`Statistics_OUTPUT.py`)**
+   - takes raw move counts per AI (or self-play records)
    - produces PDFs and plots
 
-4. **Launcher layer (`App_GUI.py`)**
+5. **Launcher layer (`App_GUI.py`)**
    - collects parameters
    - starts the correct mode
    - streams logs/progress into a modern GUI
@@ -316,7 +373,6 @@ Current IDs:
 Pick something consistent (examples):
 - `6`
 - `6.1` (variant)
-- or switch to enums later (optional refactor)
 
 ### Step 2 — Implement the strategy in the engine
 Go to: **`Model_ENGINE.py` → `Game.basic_constrainted_AI(self, player, AI_type)`**
@@ -340,31 +396,28 @@ elif AI_type == 6:
   - `self.random_AI(player)` or choose any unknown cell.
 
 ### Step 3 — Make sure “All available models” includes your new type
-Go to: **`Model_GUI.py`**
-Find:
+You need to add it in **both GUI and CLI**.
+
+**GUI simulations**: `Model_GUI.py`
 ```python
 if AI_TYPE == "all":
-    ai_types = [None, 0, 1, 2, 3, 4, 4.1, 5, 5.1]
-```
-Add your type:
-```python
-ai_types = [None, 0, 1, 2, 3, 4, 4.1, 5, 5.1, 6]
+    ai_types = [None, 0, 1, 2, 3, 4, 4.1, 5, 5.1]  # add 6 here
 ```
 
+**CLI batch**: `battleship_runner.py`
+- add the new numeric ID to the AI key mapping
+- add it to the `--ai all` list (batch mode)
+
 ### Step 4 — Add a friendly name for logs/UI
-Go to: **`Model_GUI.py` → `_ai_name()`**  
-Add:
-```python
-6: "Your New AI Name",
-```
+Add it everywhere names are displayed:
+- `Model_GUI.py` → `_ai_name()`
+- `battleship_runner.py` → `_ai_name()` (CLI output)
+- `App_GUI.py` → AI label dropdown mapping
 
 ### Step 5 — Expose it in the launcher GUI
 Go to: **`App_GUI.py`**
-1) Add it to the option menus (values list)
-2) Add it to `AI_LABEL_TO_TYPE`:
-```python
-"Your New AI Name": 6,
-```
+1) Add it to the option menus (values list)  
+2) Add it to the label→type mapping (same pattern as existing AIs)
 
 ### Step 6 — (Optional) Ensure it appears nicely in reports
 Reports use the AI name string keys, so no changes are required *unless* you want custom ordering or formatting.
@@ -374,7 +427,7 @@ If you do, update helper functions in `Statistics_OUTPUT.py`:
 
 ### Step 7 — Validate quickly
 Recommended quick tests:
-- **Single run**: 10–20 games with `SIM_TYPE="reproducible"`
+- **Single run**: 10–20 games with `sim_type=reproducible`
 - **Stress**: 1000+ games to see if any edge-case crashes appear
 - **Compare**: run against an existing baseline (e.g., type 3 or type 4)
 
@@ -387,19 +440,21 @@ Here’s why the project scales well as you add more strategies:
 - **Config-driven simulations**: `GameConfig` cleanly passes parameters through the system.
 - **Strategy plug-in point**: all AI decision logic is centralized in one engine method.
 - **Visualization hook**: `player.current_heatmap` lets new AIs “opt in” to heatmap visualization without changing UI code.
-- **Reporting pipeline**: statistics functions accept a dictionary of `{ai_name: move_counts}` so adding AIs automatically extends reports.
+- **Reporting pipeline**: statistics functions accept clean inputs:
+  - batch: `{ai_name: move_counts}`
+  - self-play: `records = [{moves, winner, p1_shots, ...}, ...]`
 - **Reproducible evaluation**: consistent seed modes make comparisons meaningful.
+- **Multiple front-ends**: GUI launcher, Pygame simulation UI, and CLI runner all share the same engine.
 
 ### If you want to scale further (future improvements)
 - Replace numeric IDs with an `Enum` or a registry (`dict[id] -> strategy function`)
-- Add CLI entrypoints (`python -m ...`) for headless runs
 - Add unit tests for placement validity and AI move legality
-- Add performance metrics (time per move, memory, sampling count)
+- Add runtime/performance metrics (time per move, sampling count)
+- Add a results “index.html” that links to the latest report folder for quick browsing
 
 ---
 
 ## License
-This project is licensed under the **MIT License** — see the [LICENSE] file for details.
+This project is licensed under the **MIT License** — see the `LICENSE` file for details.
 
 © 2025 StepanTitanyan
-
