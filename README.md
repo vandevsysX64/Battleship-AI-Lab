@@ -361,7 +361,7 @@ Add:
 
 ### Step 5 — Expose it in the launcher GUI
 Go to: **`App_GUI.py`**
-1) Add it to the option menus (values list)
+1) Add it to the option menus (values list) `AI_LABELS`
 2) Add it to `AI_LABEL_TO_TYPE`:
 ```python
 "Your New AI Name": 6,
