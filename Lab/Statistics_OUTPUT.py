@@ -10,6 +10,7 @@ import statistics as stat
 import scipy.stats as stats
 import matplotlib.pyplot as plt
 import re
+import textwrap
 
 
 # Creates a timestamped folder structure for experiment outputs.
@@ -429,13 +430,13 @@ def write_ai_comparison_report(results_dict, output_dir):
             [
                 r["label"],
                 str(r["n"]),
-                f"{r["mean"]:.2f}",
-                f"{r["std"]:.2f}" if np.isfinite(r["std"]) else "-",
+                f"{r['mean']:.2f}",
+                f"{r['std']:.2f}" if np.isfinite(r["std"]) else "-",
                 f"({ci_low:.2f}, {ci_high:.2f})"
                 if np.isfinite(ci_low) and np.isfinite(ci_high)
                 else "-",
-                f"{r["p95"]:.2f}",
-                f"{r["cvar95"]:.2f}" if np.isfinite(r["cvar95"]) else "-",
+                f"{r['p95']:.2f}",
+                f"{r['cvar95']:.2f}" if np.isfinite(r["cvar95"]) else "-",
                 sh_str,
                 normal_flag,
                 str(r["rank"]),
@@ -585,3 +586,327 @@ def plot_ai_boxplots(results_dict, output_dir):
     plt.close()
 
     print(f"Saved: {out_path}")
+
+
+####################################################################################################
+# AI vs AI (Self-play) reporting
+####################################################################################################
+
+P1_COLOR = "#4C72B0"
+P2_COLOR = "#55A868"
+EDGE_COLOR = "#2F3E4E"
+
+
+def _wrap_title(title, width=70):
+    # Keeps long titles inside the figure instead of spilling outside.
+    try:
+        return "\n".join(textwrap.wrap(str(title), width=width))
+    except Exception:
+        return str(title)
+
+
+def create_ai_vs_ai_report_folders(base_dir="reports"):
+    os.makedirs(base_dir, exist_ok=True)
+
+    timestamp = datetime.now().strftime("report_%Y-%m-%d_%H-%M-%S")
+    report_dir = os.path.join(base_dir, timestamp)
+
+    ai_vs_ai_dir = os.path.join(report_dir, "AI_vs_AI")
+    plots_dir = os.path.join(ai_vs_ai_dir, "Plots")
+
+    os.makedirs(plots_dir, exist_ok=True)
+
+    return ai_vs_ai_dir, plots_dir
+
+
+def plot_selfplay_move_distribution(selfplay_records, output_dir, ai1_name, ai2_name):
+    # Stacked distribution by total move count.
+    # Bar height = number of games.
+    # Color split = average share of moves taken by P1 vs P2 for that total move count.
+    if not selfplay_records:
+        return
+
+    os.makedirs(output_dir, exist_ok=True)
+
+    totals = np.asarray([r.get("moves", 0) for r in selfplay_records], dtype=int)
+    p1_shots = np.asarray([r.get("p1_shots", 0) for r in selfplay_records], dtype=float)
+    p2_shots = np.asarray([r.get("p2_shots", 0) for r in selfplay_records], dtype=float)
+
+    unique_vals, counts = np.unique(totals, return_counts=True)
+    order = np.argsort(unique_vals)
+    unique_vals = unique_vals[order]
+    counts = counts[order]
+
+    # For each unique total move value, compute average shares
+    p1_part = []
+    p2_part = []
+    for mv in unique_vals:
+        idx = (totals == mv)
+        denom = float(mv) if mv > 0 else 1.0
+        share = float(np.mean((p1_shots[idx] / denom))) if np.any(idx) else 0.5
+        share = max(0.0, min(1.0, share))
+        c = float(np.sum(idx))
+        p1_part.append(c * share)
+        p2_part.append(c * (1.0 - share))
+
+    p1_part = np.asarray(p1_part, dtype=float)
+    p2_part = np.asarray(p2_part, dtype=float)
+
+    plt.figure(figsize=(12, 6))
+
+    plt.bar(
+        unique_vals,
+        p1_part,
+        width=0.8,
+        align="center",
+        color=P1_COLOR,
+        edgecolor=EDGE_COLOR,
+        linewidth=1.0,
+        alpha=0.9,
+        label=f"P1: {ai1_name}",
+    )
+    plt.bar(
+        unique_vals,
+        p2_part,
+        width=0.8,
+        align="center",
+        bottom=p1_part,
+        color=P2_COLOR,
+        edgecolor=EDGE_COLOR,
+        linewidth=1.0,
+        alpha=0.9,
+        label=f"P2: {ai2_name}",
+    )
+
+    plt.xlabel("Total moves to finish game", fontsize=12, fontweight="bold")
+    plt.ylabel("Frequency (number of games)", fontsize=12, fontweight="bold")
+
+    title = f"Move Count Distribution - {ai1_name} (P1) vs {ai2_name} (P2)\n(Stack colors show average share of moves)"
+    plt.title(_wrap_title(title, width=64), fontsize=18, fontweight="bold")
+
+    plt.xticks(unique_vals, rotation=45, ha="right")
+    plt.grid(axis="y", linestyle="--", alpha=0.35)
+    plt.legend(frameon=False, fontsize=11, loc="upper right")
+    plt.tight_layout()
+
+    plt.savefig(os.path.join(output_dir, "Selfplay_Move_Distribution.png"), dpi=160)
+    plt.close()
+
+
+def plot_selfplay_shot_split_by_moves(selfplay_records, output_dir, ai1_name, ai2_name):
+    # Stacked bars show average P1 shots + average P2 shots, grouped by total-move bins.
+    if not selfplay_records:
+        return
+
+    os.makedirs(output_dir, exist_ok=True)
+
+    totals = np.asarray([r.get("moves", 0) for r in selfplay_records], dtype=int)
+    p1_shots = np.asarray([r.get("p1_shots", 0) for r in selfplay_records], dtype=float)
+    p2_shots = np.asarray([r.get("p2_shots", 0) for r in selfplay_records], dtype=float)
+
+    # Bin by total moves (10 bins or unique values if too few)
+    if len(np.unique(totals)) <= 12:
+        bins = np.sort(np.unique(totals))
+        # treat each unique as its own "bin"
+        centers = bins
+        p1_mean = []
+        p2_mean = []
+        n_in_bin = []
+        for mv in bins:
+            idx = totals == mv
+            n_in_bin.append(int(np.sum(idx)))
+            p1_mean.append(float(np.mean(p1_shots[idx])) if np.any(idx) else 0.0)
+            p2_mean.append(float(np.mean(p2_shots[idx])) if np.any(idx) else 0.0)
+        x_labels = [str(c) for c in centers]
+    else:
+        # 10 equal-width bins
+        edges = np.linspace(np.min(totals), np.max(totals), 11)
+        centers = 0.5 * (edges[:-1] + edges[1:])
+        p1_mean = []
+        p2_mean = []
+        n_in_bin = []
+        x_labels = []
+        for i in range(len(edges) - 1):
+            lo, hi = edges[i], edges[i + 1]
+            idx = (totals >= lo) & (totals < hi) if i < len(edges) - 2 else (totals >= lo) & (totals <= hi)
+            n = int(np.sum(idx))
+            n_in_bin.append(n)
+            p1_mean.append(float(np.mean(p1_shots[idx])) if n > 0 else 0.0)
+            p2_mean.append(float(np.mean(p2_shots[idx])) if n > 0 else 0.0)
+            x_labels.append(f"{int(lo)}–{int(hi)}")
+
+    x = np.arange(len(p1_mean))
+    p1_mean = np.asarray(p1_mean)
+    p2_mean = np.asarray(p2_mean)
+
+    plt.figure(figsize=(12, 6))
+    plt.bar(x, p1_mean, color=P1_COLOR, edgecolor=EDGE_COLOR, linewidth=1.0, alpha=0.9, label=f"P1: {ai1_name}")
+    plt.bar(x, p2_mean, bottom=p1_mean, color=P2_COLOR, edgecolor=EDGE_COLOR, linewidth=1.0, alpha=0.9, label=f"P2: {ai2_name}")
+
+    plt.xlabel("Total move count (bin)", fontsize=12, fontweight="bold")
+    plt.ylabel("Average moves per game (shots)", fontsize=12, fontweight="bold")
+
+    title = f"Move Contribution by Total-Move Bin - {ai1_name} (P1) vs {ai2_name} (P2)"
+    plt.title(_wrap_title(title, width=64), fontsize=18, fontweight="bold")
+
+    plt.xticks(x, x_labels, rotation=45, ha="right")
+    plt.grid(axis="y", linestyle="--", alpha=0.35)
+    plt.legend(frameon=False, fontsize=11, loc="upper right")
+
+    # annotate sample sizes
+    for i, n in enumerate(n_in_bin):
+        plt.text(i, p1_mean[i] + p2_mean[i] + 0.3, f"n={n}", ha="center", va="bottom", fontsize=9, color=EDGE_COLOR)
+
+    plt.tight_layout()
+    plt.savefig(os.path.join(output_dir, "Selfplay_Move_Contribution.png"), dpi=160)
+    plt.close()
+
+
+def plot_selfplay_accuracy_comparison(selfplay_records, output_dir, ai1_name, ai2_name):
+    if not selfplay_records:
+        return
+    os.makedirs(output_dir, exist_ok=True)
+
+    p1_acc = np.asarray([r.get("p1_accuracy", 0.0) for r in selfplay_records], dtype=float)
+    p2_acc = np.asarray([r.get("p2_accuracy", 0.0) for r in selfplay_records], dtype=float)
+
+    means = [float(np.mean(p1_acc)), float(np.mean(p2_acc))]
+    medians = [float(np.median(p1_acc)), float(np.median(p2_acc))]
+
+    labels = [f"P1: {ai1_name}", f"P2: {ai2_name}"]
+
+    x = np.arange(2)
+    width = 0.35
+
+    plt.figure(figsize=(10, 6))
+    plt.bar(x - width/2, means, width, color=P1_COLOR, edgecolor=EDGE_COLOR, linewidth=1.0, alpha=0.9, label="Mean accuracy")
+    plt.bar(x + width/2, medians, width, color=P2_COLOR, edgecolor=EDGE_COLOR, linewidth=1.0, alpha=0.9, label="Median accuracy")
+
+    plt.xticks(x, labels, rotation=15, ha="right")
+    plt.ylabel("Accuracy (hits / shots)", fontsize=12, fontweight="bold")
+
+    title = f"Accuracy Summary - {ai1_name} (P1) vs {ai2_name} (P2)"
+    plt.title(_wrap_title(title, width=64), fontsize=18, fontweight="bold")
+    plt.grid(axis="y", linestyle="--", alpha=0.35)
+    plt.legend(frameon=False, fontsize=11)
+    plt.tight_layout()
+
+    plt.savefig(os.path.join(output_dir, "Selfplay_Accuracy_Summary.png"), dpi=160)
+    plt.close()
+
+
+def _wilson_ci(k, n, z=1.96):
+    if n <= 0:
+        return (0.0, 0.0)
+    phat = k / n
+    denom = 1.0 + (z * z) / n
+    center = (phat + (z * z) / (2 * n)) / denom
+    half = (z * ((phat * (1 - phat) / n) + (z * z) / (4 * n * n)) ** 0.5) / denom
+    return (max(0.0, center - half), min(1.0, center + half))
+
+
+def write_ai_vs_ai_summary_pdf(selfplay_records, output_dir, plots_dir, ai1_name, ai2_name, sim_type, start_seed):
+    os.makedirs(output_dir, exist_ok=True)
+
+    pdf_path = os.path.join(output_dir, "AI_vs_AI_summary.pdf")
+
+    doc = SimpleDocTemplate(pdf_path, pagesize=A4)
+    styles = getSampleStyleSheet()
+    style_title = ParagraphStyle("title", parent=styles["Heading1"], fontSize=16, spaceAfter=10)
+    style_small = ParagraphStyle("small", parent=styles["Normal"], fontSize=9, leading=11)
+
+    story = []
+    story.append(Paragraph("AI vs AI Summary Report", style_title))
+    story.append(Paragraph(f"<b>Matchup:</b> {ai1_name} (P1) vs {ai2_name} (P2)", styles["Normal"]))
+    story.append(Paragraph(f"<b>Games:</b> {len(selfplay_records)}", styles["Normal"]))
+    story.append(Paragraph(f"<b>Simulation type:</b> {sim_type}", styles["Normal"]))
+    story.append(Paragraph(f"<b>Start seed:</b> {start_seed}", styles["Normal"]))
+    story.append(Spacer(1, 0.3 * cm))
+
+    winners = np.asarray([r.get("winner", 0) for r in selfplay_records], dtype=int)
+    p1_wins = int(np.sum(winners == 1))
+    p2_wins = int(np.sum(winners == 2))
+    n = len(selfplay_records)
+
+    p1_rate = (p1_wins / n) if n > 0 else 0.0
+    p2_rate = (p2_wins / n) if n > 0 else 0.0
+    p1_ci = _wilson_ci(p1_wins, n)
+    p2_ci = _wilson_ci(p2_wins, n)
+
+    totals = np.asarray([r.get("moves", 0) for r in selfplay_records], dtype=float)
+    p1_shots = np.asarray([r.get("p1_shots", 0) for r in selfplay_records], dtype=float)
+    p2_shots = np.asarray([r.get("p2_shots", 0) for r in selfplay_records], dtype=float)
+    p1_acc = np.asarray([r.get("p1_accuracy", 0.0) for r in selfplay_records], dtype=float)
+    p2_acc = np.asarray([r.get("p2_accuracy", 0.0) for r in selfplay_records], dtype=float)
+
+    def _fmt(x, nd=3):
+        try:
+            return f"{float(x):.{nd}f}"
+        except Exception:
+            return "-"
+
+    # Win-rate table
+    win_data = [
+        ["Player", "Wins", "Win rate", "95% CI (Wilson)"],
+        ["P1", str(p1_wins), _fmt(p1_rate, 3), f"[{_fmt(p1_ci[0],3)}, {_fmt(p1_ci[1],3)}]"],
+        ["P2", str(p2_wins), _fmt(p2_rate, 3), f"[{_fmt(p2_ci[0],3)}, {_fmt(p2_ci[1],3)}]"],
+    ]
+    win_table = Table(win_data, colWidths=[6.0*cm, 2.0*cm, 3.0*cm, 5.0*cm])
+    win_table.setStyle(TableStyle([
+        ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#202020")),
+        ("TEXTCOLOR", (0,0), (-1,0), colors.white),
+        ("GRID", (0,0), (-1,-1), 0.5, colors.grey),
+        ("FONTNAME", (0,0), (-1,0), "Helvetica-Bold"),
+        ("ALIGN", (1,1), (-1,-1), "CENTER"),
+    ]))
+    story.append(Paragraph("<b>Win-rate summary</b>", styles["Heading2"]))
+    story.append(win_table)
+    story.append(Spacer(1, 0.4 * cm))
+
+    # Metrics table
+    def _desc(arr):
+        if len(arr) == 0:
+            return ("-", "-", "-", "-", "-")
+        return (
+            _fmt(np.mean(arr), 3),
+            _fmt(np.median(arr), 3),
+            _fmt(np.std(arr, ddof=1) if len(arr) > 1 else 0.0, 3),
+            _fmt(np.min(arr), 3),
+            _fmt(np.max(arr), 3),
+        )
+
+    moves_row = _desc(totals)
+    p1_row = _desc(p1_shots)
+    p2_row = _desc(p2_shots)
+    a1_row = _desc(p1_acc)
+    a2_row = _desc(p2_acc)
+
+    metric_data = [
+        ["Metric", "Mean", "Median", "Std", "Min", "Max"],
+        ["Total moves (shots)", *moves_row],
+        ["P1 shots", *p1_row],
+        ["P2 shots", *p2_row],
+        ["P1 accuracy", *a1_row],
+        ["P2 accuracy", *a2_row],
+    ]
+    metric_table = Table(metric_data, colWidths=[6.0*cm, 2.0*cm, 2.0*cm, 2.0*cm, 2.0*cm, 2.0*cm])
+    metric_table.setStyle(TableStyle([
+        ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#202020")),
+        ("TEXTCOLOR", (0,0), (-1,0), colors.white),
+        ("GRID", (0,0), (-1,-1), 0.5, colors.grey),
+        ("FONTNAME", (0,0), (-1,0), "Helvetica-Bold"),
+        ("ALIGN", (1,1), (-1,-1), "CENTER"),
+    ]))
+    story.append(Paragraph("<b>Gameplay metrics</b>", styles["Heading2"]))
+    story.append(metric_table)
+    story.append(Spacer(1, 0.4 * cm))
+
+    story.append(Paragraph(
+        "<b>Notes:</b><br/>"
+        "• <b>Total moves</b> = total number of shots taken by both players until the game ends.<br/>"
+        "• <b>Shots (P1/P2)</b> are counted from each player's search grid (non-'U' cells).<br/>"
+        "• <b>Accuracy</b> = hits / shots, where hits are 'H' or 'S' cells on the search grid.<br/>",
+        style_small
+    ))
+
+    doc.build(story)

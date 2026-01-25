@@ -1,6 +1,5 @@
 from customtkinter import *
 from tkinter import filedialog
-import os
 import webbrowser
 import threading
 import Model_GUI
@@ -9,19 +8,32 @@ import Human_GUI
 ################## Main atributes of the window ##################
 app = CTk()
 app._set_appearance_mode("dark")
-app.geometry("840x910")
+
+#Screen-aware window size so it fits smaller displays
+sw = app.winfo_screenwidth()
+sh = app.winfo_screenheight()
+w = min(840, max(720, sw - 80))
+h = min(910, max(650, sh - 80))
+app.geometry(f"{w}x{h}")
 app.eval('tk::PlaceWindow . center')
 app.title("Battleship Playground")
-app.iconbitmap("app_images\\ship.ico")
-app.resizable(False,False)
+
+#Icon is optional (avoid crashing if the file is missing)
+try:
+    app.iconbitmap("app_images\\ship.ico")
+except Exception:
+    pass
+
+app.resizable(True,True)
+app.minsize(720,650)
 
 ################## App Layout ##################
-# Root grid
+#Root grid
 app.grid_rowconfigure(0, weight=1)
 app.grid_columnconfigure(0, weight=1)
 
 #Outer padding wrapper
-content_frame = CTkFrame(app, fg_color="transparent")
+content_frame = CTkScrollableFrame(app, fg_color="transparent")
 content_frame.grid(row=0, column=0, sticky="nsew", padx=12, pady=12)
 
 #Inside wrapper: top bar + main area
@@ -29,8 +41,8 @@ content_frame.grid_rowconfigure(0, weight=0)
 content_frame.grid_rowconfigure(1, weight=1)
 
 #Fixed widths inside wrapper
-content_frame.grid_columnconfigure(0, weight=0, minsize=500)
-content_frame.grid_columnconfigure(1, weight=0, minsize=300)
+content_frame.grid_columnconfigure(0, weight=1, minsize=420)
+content_frame.grid_columnconfigure(1, weight=1, minsize=280)
 
 #Top bar
 top_frame = CTkFrame(content_frame, height=60, fg_color="#1f1f1f")
@@ -38,14 +50,14 @@ top_frame.grid(row=0, column=0, columnspan=2, sticky="nsew", pady=(0, 10))
 top_frame.grid_propagate(False)
 
 #Left panel
-left_frame = CTkFrame(content_frame, width=500, fg_color="#303030")
+left_frame = CTkFrame(content_frame, fg_color="#303030")
 left_frame.grid(row=1, column=0, sticky="nsew", padx=(0, 10))
-left_frame.grid_propagate(False)
+left_frame.grid_propagate(True)
 
 #Right panel
-right_frame = CTkFrame(content_frame, width=300, fg_color="#202020")
+right_frame = CTkFrame(content_frame, fg_color="#202020")
 right_frame.grid(row=1, column=1, sticky="nsew")
-right_frame.grid_propagate(False)
+right_frame.grid_propagate(True)
 
 ################# Top Bar (Title + Version + Status) #################
 #One inner container so alignment is predictable
@@ -91,6 +103,21 @@ CARD_BG = "#262626"
 CARD_BORDER = "#3a3a3a"
 TEXT_MUTED = "#a9a9a9"
 
+AI_LABELS = [
+    "Random Move AI",
+    "Constraint-Aware AI",
+    "No-Adjacency Rule AI",
+    "No-Singleton Ships AI",
+    "Probabilistic Sampling AI",
+    "Bayesian Belief Sampling AI",
+    "Heuristic Bayesian Sampling AI",
+    "Probabilistic-Bayesian Hybrid AI",
+    "Probabilistic-Heuristic Bayesian Hybrid AI",
+]
+
+BATCH_AI_LABELS = ["All available models"] + AI_LABELS
+
+
 # ---------- Card 1: Human vs AI ----------
 card_human = CTkFrame(left_frame, fg_color=CARD_BG, corner_radius=14, border_width=1, border_color=CARD_BORDER)
 card_human.grid(row=1, column=0, sticky="ew", padx=12, pady=5)
@@ -102,7 +129,7 @@ who_starts = CTkOptionMenu(card_human, values=["You start", "AI starts"], fg_col
 who_starts.grid(row=1, column=1, sticky="ew", padx=12, pady=4)
 
 CTkLabel(card_human, text="Opponent AI:", font=("Segoe UI", 12), text_color=TEXT_MUTED).grid(row=2, column=0, sticky="w", padx=12, pady=4)
-ai_vs_menu = CTkOptionMenu(card_human, values=["Random Move AI", "Constraint-Aware AI", "No-Adjacency Rule AI", "No-Singleton Ships AI", "Probabilistic Sampling AI", "Bayesian Belief Sampling AI", "Heuristic Bayesian Sampling AI", "Probabilistic-Bayesian Hybrid AI", "Probabilistic-Heuristic Bayesian Hybrid AI"], fg_color="#343638",button_color="#1C5149",text_color="#9e9e9e")
+ai_vs_menu = CTkOptionMenu(card_human, values=AI_LABELS, fg_color="#343638",button_color="#1C5149",text_color="#9e9e9e")
 ai_vs_menu.grid(row=2, column=1, sticky="ew", padx=12, pady=4)
 
 CTkLabel(card_human, text="AI delay (ms):", font=("Segoe UI", 12), text_color=TEXT_MUTED).grid(row=3, column=0, sticky="w", padx=12, pady=4)
@@ -136,7 +163,7 @@ batch_seed.insert(0, "42")
 batch_seed.grid(row=3, column=1, sticky="ew", padx=12, pady=4)
 
 CTkLabel(card_batch, text="AI type:", font=("Segoe UI", 12), text_color=TEXT_MUTED).grid(row=4, column=0, sticky="w", padx=12, pady=4)
-batch_ai_menu = CTkOptionMenu(card_batch, values=["All available models", "Random Move AI", "Constraint-Aware AI", "No-Adjacency Rule AI", "No-Singleton Ships AI", "Probabilistic Sampling AI", "Bayesian Belief Sampling AI", "Probabilistic-Bayesian Hybrid AI", "Heatmap-to-Bayesian Hybrid AI", "Probabilistic-Heuristic Bayesian Hybrid AI"], fg_color="#343638",button_color="#1C5149",text_color="#9e9e9e")
+batch_ai_menu = CTkOptionMenu(card_batch, values=BATCH_AI_LABELS, fg_color="#343638",button_color="#1C5149",text_color="#9e9e9e")
 batch_ai_menu.grid(row=4, column=1, sticky="ew", padx=12, pady=4)
 
 batch_report = CTkCheckBox(card_batch, text="Save stats report")
@@ -169,11 +196,11 @@ self_seed.insert(0, "42")
 self_seed.grid(row=3, column=1, sticky="ew", padx=12, pady=4)
 
 CTkLabel(card_self, text="AI Player 1:", font=("Segoe UI", 12), text_color=TEXT_MUTED).grid(row=4, column=0, sticky="w", padx=12, pady=4)
-self_ai1 = CTkOptionMenu(card_self, values=["Random Move AI", "Constraint-Aware AI", "No-Adjacency Rule AI", "No-Singleton Ships AI", "Probabilistic Sampling AI", "Bayesian Belief Sampling AI", "Heuristic Bayesian Sampling AI", "Probabilistic-Bayesian Hybrid AI", "Probabilistic-Heuristic Bayesian Hybrid AI"], fg_color="#343638",button_color="#1C5149",text_color="#9e9e9e")
+self_ai1 = CTkOptionMenu(card_self, values=AI_LABELS, fg_color="#343638",button_color="#1C5149",text_color="#9e9e9e")
 self_ai1.grid(row=4, column=1, sticky="ew", padx=12, pady=4)
 
 CTkLabel(card_self, text="AI Player 2:", font=("Segoe UI", 12), text_color=TEXT_MUTED).grid(row=5, column=0, sticky="w", padx=12, pady=4)
-self_ai2 = CTkOptionMenu(card_self,values=["Random Move AI", "Constraint-Aware AI", "No-Adjacency Rule AI", "No-Singleton Ships AI", "Probabilistic Sampling AI", "Bayesian Belief Sampling AI", "Heuristic Bayesian Sampling AI", "Probabilistic-Bayesian Hybrid AI", "Probabilistic-Heuristic Bayesian Hybrid AI"], fg_color="#343638",button_color="#1C5149",text_color="#9e9e9e")
+self_ai2 = CTkOptionMenu(card_self,values=AI_LABELS, fg_color="#343638",button_color="#1C5149",text_color="#9e9e9e")
 self_ai2.grid(row=5, column=1, sticky="ew", padx=12, pady=4)
 
 self_ai_report = CTkCheckBox(card_self, text="Save stats report")
@@ -272,7 +299,7 @@ card_links.grid_columnconfigure((0, 1), weight=1)
 CTkLabel(card_links, text="Useful Links", font=("Segoe UI", 14, "bold"), text_color="white").grid(row=0, column=0, columnspan=2, sticky="w", padx=12, pady=(10, 8))
 
 LINK_1 = "https://example.com"
-LINK_2 = "https://github.com/StepanTitanyan/Hybrid_Battleship_AI.git"
+LINK_2 = "https://github.com/StepanTitanyan/Battleship-AI-Lab.git"
 
 btn_link1 = CTkButton(card_links, text="Research Work", fg_color="#1C5149", command=lambda: webbrowser.open(LINK_1))
 btn_link2 = CTkButton(card_links, text="User Manual", fg_color="#1C5149", command=lambda: webbrowser.open(LINK_2))
@@ -422,7 +449,7 @@ def start_selfplay_simulation():
     _ui_running()
     _clear_log()
     _ui_header(mode="AI vs AI Simulation", ai="{} vs {}".format(self_ai1.get().strip(), self_ai2.get().strip()), sim=f"0/{sim_num}")
-    _ui_log(f"[Start] AI vs AI Simulation \n~ sims={sim_num} \n~ type={sim_type} \n~ seed={seed} \n~ AI-1={"{}".format(self_ai1.get().strip())} \n VS \n~ AI-2={"{}".format(self_ai2.get().strip())} \n~ report={save_report}")
+    _ui_log(f"[Start] AI vs AI Simulation \n~ sims={sim_num} \n~ type={sim_type} \n~ seed={seed} \n~ AI-1={ai1_label} \n VS \n~ AI-2={ai2_label} \n~ report={save_report}")
     if save_report:
         _ui_log(f"[Output] Reports folder: {out_base_dir}")
 
@@ -454,6 +481,5 @@ def start_selfplay_simulation():
 btn_play.configure(command=start_humanAI)
 btn_batch.configure(command=start_batch_simulation)
 btn_self.configure(command=start_selfplay_simulation)
+#################################################################################################
 app.mainloop()
-# from Model_GUI import start_game
-# start_game(10, "reproducible", "all", 0, True, False, 3, 5.1)

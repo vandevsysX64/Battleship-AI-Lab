@@ -258,6 +258,8 @@ class GameGUI:
         simulation_batch = {}
         player1_wins = 0
         player2_wins = 0
+        selfplay_records = []
+
 
         if AI_TYPE == "all":
             ai_types = [None, 0, 1, 2, 3, 4, 4.1, 5, 5.1]
@@ -418,11 +420,8 @@ class GameGUI:
 
                     #If AI_TYPE needs heatmap, show live heatmap to the right
                     if AI_TYPE in {3, 4, 4.1, 5, 5.1}:
-                        if COMPET_SELFPLAY:
-                            self.draw_heatmap_panel(game, left=P1_HEATMAP_LEFT, top=P1_HEATMAP_TOP, player=game.player1)
-                            self.draw_heatmap_panel(game, left=P2_HEATMAP_LEFT, top=P2_HEATMAP_TOP, player=game.player2)
+                        if not COMPET_SELFPLAY:
 
-                        else:
                             title = self.font_game.render("SHIP PROBABILITY HEATMAP", True, (255, 255, 255))
                             hm_left = int(self.edge_margin + self.sq_size * 10 + self.lr_margin / 2)  # right of the AI grid
                             hm_top = int(self.edge_margin)
@@ -443,7 +442,35 @@ class GameGUI:
                             else:
                                 player2_wins += 1
                                 self._log("Winner: Player 2")
-                        total_moves = game.move_count if not COMPET_SELFPLAY else (game.move_count + 1) // 2
+                        total_moves = game.move_count
+                        if COMPET_SELFPLAY:
+                            winner = game.winner if hasattr(game, "winner") else game.turn
+
+                            p1_shots = sum(1 for row in game.player1.search for cell in row if cell != "U")
+                            p2_shots = sum(1 for row in game.player2.search for cell in row if cell != "U")
+
+                            p1_hits = sum(1 for row in game.player1.search for cell in row if cell in ("H", "S"))
+                            p2_hits = sum(1 for row in game.player2.search for cell in row if cell in ("H", "S"))
+
+                            p1_misses = p1_shots - p1_hits
+                            p2_misses = p2_shots - p2_hits
+
+                            p1_acc = (p1_hits / p1_shots) if p1_shots > 0 else 0.0
+                            p2_acc = (p2_hits / p2_shots) if p2_shots > 0 else 0.0
+
+                            selfplay_records.append({
+                                "moves": int(total_moves),
+                                "winner": int(winner),
+                                "p1_shots": int(p1_shots),
+                                "p2_shots": int(p2_shots),
+                                "p1_hits": int(p1_hits),
+                                "p2_hits": int(p2_hits),
+                                "p1_misses": int(p1_misses),
+                                "p2_misses": int(p2_misses),
+                                "p1_accuracy": float(p1_acc),
+                                "p2_accuracy": float(p2_acc),
+                            })
+
                         sim_output.append(total_moves)
                         iter_num += 1
                         if COMPET_SELFPLAY:
@@ -473,7 +500,43 @@ class GameGUI:
 
         if STAT_REPORT and COMPET_SELFPLAY:
             self._log("[Saving] Statistical Reports")
-            print("Player 1 win count - {}\nPlayer 2 win count - {}".format(player1_wins, player2_wins))
+
+            ai1_name = self._ai_name(AI_TYPE_1)
+            ai2_name = self._ai_name(AI_TYPE_2)
+
+            out_dir, plots_dir = Statistics_OUTPUT.create_ai_vs_ai_report_folders(base_dir=self.config.report_base_dir)
+
+            Statistics_OUTPUT.write_ai_vs_ai_summary_pdf(
+                selfplay_records=selfplay_records,
+                output_dir=out_dir,
+                plots_dir=plots_dir,
+                ai1_name=ai1_name,
+                ai2_name=ai2_name,
+                sim_type=SIM_TYPE,
+                start_seed=START_SEED,
+            )
+
+            Statistics_OUTPUT.plot_selfplay_move_distribution(
+                selfplay_records=selfplay_records,
+                output_dir=plots_dir,
+                ai1_name=ai1_name,
+                ai2_name=ai2_name,
+            )
+
+            Statistics_OUTPUT.plot_selfplay_shot_split_by_moves(
+                selfplay_records=selfplay_records,
+                output_dir=plots_dir,
+                ai1_name=ai1_name,
+                ai2_name=ai2_name,
+            )
+
+            Statistics_OUTPUT.plot_selfplay_accuracy_comparison(
+                selfplay_records=selfplay_records,
+                output_dir=plots_dir,
+                ai1_name=ai1_name,
+                ai2_name=ai2_name,
+            )
+
             self._log("[Saved] Statistical Reports")
         if STAT_REPORT and not COMPET_SELFPLAY:
             self._log("[Saving] Statistical Reports")

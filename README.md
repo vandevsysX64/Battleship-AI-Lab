@@ -124,7 +124,6 @@ The launcher shows:
 - **SPACE**: pause/unpause
 - **ENTER**: restart the match (same settings)
 - **ESC**: quit
-  
 Controls are the same for all the simulation modules, except the shooting mechanic.
 
 ### Layout (4 boards)
@@ -361,7 +360,7 @@ Add:
 
 ### Step 5 — Expose it in the launcher GUI
 Go to: **`App_GUI.py`**
-1) Add it to the option menus (values list) `AI_LABELS`
+1) Add it to the option menus (values list)
 2) Add it to `AI_LABEL_TO_TYPE`:
 ```python
 "Your New AI Name": 6,
