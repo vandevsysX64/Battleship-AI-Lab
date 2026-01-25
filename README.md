@@ -7,6 +7,9 @@ A Python Battleship project that lets you:
 - **Generate statistical reports** (PDF + plots) to compare AI strategies
 
 This repository is structured so the **game engine (rules + AI)** is separated from the **GUIs (launcher / Pygame)** and the **reporting layer**, making it easy to add new AI strategies and scale experiments.
+- The project can be used both as:
+  - A teaching tool for search algorithms and Bayesian reasoning,
+  - And as a small experimental framework for implementing and comparing AI strategies in a simple, transparent environment.
 
 ---
 
@@ -117,10 +120,11 @@ The launcher shows:
 `Human_GUI.start_human_game(...)` starts an interactive Battleship match.
 
 ### Controls
-- **Mouse click**: shoot (when it’s your turn)
+- **Mouse click**: shoot the cell you clicked on (when it’s your turn)
 - **SPACE**: pause/unpause
 - **ENTER**: restart the match (same settings)
 - **ESC**: quit
+Controls are the same for all the simulation modules, except the shooting mechanic.
 
 ### Layout (4 boards)
 - **Top-left**: your *shooting/search* grid (where you click)
@@ -272,6 +276,8 @@ Plus:
 - computes relative improvement vs a baseline
 - includes visual comparisons (mean bars + boxplots)
 
+### What’s inside the AI vs AI report
+- !!!Yet to be implemented
 ---
 
 ## Project architecture
@@ -281,7 +287,6 @@ Plus:
    - game state (players, ships, boards)
    - legal move handling
    - AI implementations  
-   ✅ should have *no GUI dependencies*
 
 2. **UI layer**
    - `Human_GUI.py` for interactive play
@@ -393,5 +398,8 @@ Here’s why the project scales well as you add more strategies:
 
 ---
 
-## License / attribution
-Add your chosen license here (MIT / Apache-2.0 / GPL / etc.) and include credits if needed.
+## License
+This project is licensed under the **MIT License** — see the [LICENSE] file for details.
+
+© 2025 StepanTitanyan
+
